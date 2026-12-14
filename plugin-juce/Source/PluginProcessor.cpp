@@ -35,13 +35,13 @@ void AetherAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         return; // pass-through: buffer is NEVER written to
 
     // Host transport, read here (audio thread) as JUCE requires, cached for the editor/LFO sync.
-    if (auto* playHead = getPlayHead())
+    if (auto* ph = getPlayHead())
     {
-        if (auto pos = playHead->getPosition())
+        if (auto pos = ph->getPosition())
         {
             hostPlaying.store (pos->getIsPlaying() ? 1 : 0, std::memory_order_relaxed);
-            if (auto ppq = pos->getPpqPosition()) hostPpq.store (ppq.getValue(), std::memory_order_relaxed);
-            if (auto bpm = pos->getBpm()) hostBpm.store (bpm.getValue(), std::memory_order_relaxed);
+            if (auto ppq = pos->getPpqPosition()) hostPpq.store (*ppq, std::memory_order_relaxed);
+            if (auto bpm = pos->getBpm()) hostBpm.store (*bpm, std::memory_order_relaxed);
         }
     }
 
@@ -136,7 +136,7 @@ void analyseRoll (const std::vector<float>& rollBuf, int rollPosIn,
         for (int i = 0; i < specBinsLocal; ++i) spectrumOut[i] = data[(size_t) i];
 
     const double binHz = sampleRateHz / (double) fftSizeLocal;
-    auto bandRaw = [&data, binHz] (double lo, double hi)
+    auto bandRaw = [&data, binHz, specBinsLocal] (double lo, double hi)
     {
         const int a = juce::jmax (1, (int) (lo / binHz));
         const int b = juce::jmin (specBinsLocal - 1, (int) (hi / binHz));

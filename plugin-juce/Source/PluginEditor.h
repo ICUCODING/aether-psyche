@@ -10,14 +10,18 @@
 // and dims its controls. The shader is fed *effective* values:
 // base (automated) -> category bypass -> Mod A/B audio modulation ->
 // LFO A/B modulation (free or tempo-synced), clamped to range.
-class AetherAudioProcessorEditor final : public juce::OpenGLAppComponent
+// NB: AudioProcessorEditor + own OpenGLContext (the JUCE 8 plugin-editor
+// pattern) — OpenGLAppComponent can't be used here because an editor must
+// derive from AudioProcessorEditor (both would be Component bases).
+class AetherAudioProcessorEditor final : public juce::AudioProcessorEditor,
+                                         private juce::OpenGLRenderer
 {
 public:
     explicit AetherAudioProcessorEditor (AetherAudioProcessor&);
     ~AetherAudioProcessorEditor() override;
 
-    void render() override;
-    void openGLContextCreated() override;
+    void newOpenGLContextCreated() override;
+    void renderOpenGL() override;
     void openGLContextClosing() override;
     void resized() override;
 
@@ -33,7 +37,7 @@ private:
         {
             auto b = getLocalBounds();
             juce::ColourGradient grad (juce::Colour (0xffe9c9), 0.0f, 0.0f,
-                                        juce::Colour (0xffd6e8), (float) b.getWidth(), 0.0f);
+                                        juce::Colour (0xffd6e8), (float) b.getWidth(), 0.0f, false);
             grad.addColour (0.25, juce::Colour (0xfff3c9));
             grad.addColour (0.50, juce::Colour (0xffd9d2));
             grad.addColour (0.75, juce::Colour (0xd9e8ff));
@@ -72,6 +76,7 @@ private:
     };
 
     AetherAudioProcessor& audioProcessor;
+    juce::OpenGLContext openGLContext;
     std::unique_ptr<juce::OpenGLShaderProgram> shader;
     GLuint vbo = 0;
 

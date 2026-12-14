@@ -58,8 +58,14 @@ juce_add_plugin(AetherPsyche
     EDITOR_WANTS_KEYBOARD_FOCUS FALSE
     VST3_CATEGORIES           "Analyzer" "Soft FX"
     AU_MAIN_TYPE              "kAudioUnitTypeEffect"
-    COPY_PLUGIN_AFTER_BUILD   TRUE
+    # FALSE: deployment is the Inno Setup installer (packaging/). Copying into
+    # Program Files at build time needs elevation and breaks non-admin builds.
+    COPY_PLUGIN_AFTER_BUILD   FALSE
     LAST_LOCATION             "${CMAKE_CURRENT_BINARY_DIR}/last_run_location.txt")
+
+# Generates JuceHeader.h into the build dir and puts it on the include path
+# (CMake builds don't get the Projucer-generated header automatically).
+juce_generate_juce_header(AetherPsyche)
 
 target_sources(AetherPsyche PRIVATE
     Source/PluginProcessor.cpp

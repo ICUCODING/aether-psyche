@@ -1,6 +1,8 @@
 #include "PluginEditor.h"
 #include "PsycheShader.h"
 
+using namespace juce::gl; // GL constants + function pointers (JUCE 8 puts them in juce::gl)
+
 // Destination index (kModDestinationLabels order, PluginProcessor.h) ->
 // APVTS parameter id. Index 0 = None. KEEP IN SYNC with the label list.
 // (Sens is deliberately NOT a destination: it acts inside the audio-thread
@@ -66,11 +68,14 @@ float AetherAudioProcessorEditor::neutralFor (const juce::String& id) const
 }
 
 AetherAudioProcessorEditor::AetherAudioProcessorEditor (AetherAudioProcessor& p)
-    : audioProcessor (p)
+    : juce::AudioProcessorEditor (p), audioProcessor (p)
 {
+    openGLContext.setRenderer (this);   // must be before attachTo()
+    openGLContext.attachTo (*this);
+
     setOpaque (true);
     setSize (980, 640);
-    setContinuousRepainting (true);
+    // (JUCE 8 OpenGLAppComponent repaints continuously by design — no setter.)
 
     topBar.addAndMakeVisible (titleLabel);
     titleLabel.setText ("AETHER PSYCHE  ·  drag visuals = hue  ·  double-click = clean view  ·  every knob automates in Live  ·  audio passes through untouched",
@@ -99,7 +104,6 @@ AetherAudioProcessorEditor::AetherAudioProcessorEditor (AetherAudioProcessor& p)
     addAndMakeVisible (topBar);
 
     paramViewport.setScrollBarsShown (true, true);
-    paramViewport.setColour (juce::Viewport::backgroundColourId, juce::Colours (0xfff6e3));
     paramViewport.setViewedComponent (&paramPanel, false);
     addAndMakeVisible (paramViewport);
 
@@ -232,14 +236,14 @@ AetherAudioProcessorEditor::AetherAudioProcessorEditor (AetherAudioProcessor& p)
 
 AetherAudioProcessorEditor::~AetherAudioProcessorEditor()
 {
-    shutdownOpenGL();
+    openGLContext.detach(); // stops the GL thread calling renderOpenGL() after destruction begins
 }
 
-void AetherAudioProcessorEditor::openGLContextCreated()
+void AetherAudioProcessorEditor::newOpenGLContextCreated()
 {
-    shader = std::make_unique<juce::OpenGLShaderProgram>();
-    shader->addShader (juce::OpenGLShaderProgram::vertex, psyche::vertexShader);
-    shader->addShader (juce::OpenGLShaderProgram::fragment, psyche::fragmentShader);
+    shader = std::make_unique<juce::OpenGLShaderProgram> (openGLContext);
+    shader->addVertexShader (psyche::vertexShader);
+    shader->addFragmentShader (psyche::fragmentShader);
     if (! shader->link())
     {
         DBG ("Aether shader link failed: " << shader->getLastError());
@@ -249,17 +253,19 @@ void AetherAudioProcessorEditor::openGLContextCreated()
 
     // One big triangle covering the screen (no index buffer, no matrices).
     static const GLfloat verts[] = { -1.0f, -1.0f,  3.0f, -1.0f,  -1.0f, 3.0f };
-    juce::glGenBuffers (1, &vbo);
-    juce::glBindBuffer (GL_ARRAY_BUFFER, vbo);
-    juce::glBufferData (GL_ARRAY_BUFFER, sizeof (verts), verts, GL_STATIC_DRAW);
-    juce::glBindBuffer (GL_ARRAY_BUFFER, 0);
+    if (vbo != 0)
+        juce::gl::glDeleteBuffers (1, &vbo);
+    juce::gl::glGenBuffers (1, &vbo);
+    juce::gl::glBindBuffer (GL_ARRAY_BUFFER, vbo);
+    juce::gl::glBufferData (GL_ARRAY_BUFFER, sizeof (verts), verts, GL_STATIC_DRAW);
+    juce::gl::glBindBuffer (GL_ARRAY_BUFFER, 0);
 }
 
 void AetherAudioProcessorEditor::openGLContextClosing()
 {
     if (vbo != 0)
     {
-        juce::glDeleteBuffers (1, &vbo);
+        juce::gl::glDeleteBuffers (1, &vbo);
         vbo = 0;
     }
     shader.reset();
@@ -388,11 +394,11 @@ void AetherAudioProcessorEditor::refreshCategories()
     }
 }
 
-void AetherAudioProcessorEditor::render()
+void AetherAudioProcessorEditor::renderOpenGL()
 {
-    auto& ctx = getOpenGLContext();
-    const float scale = ctx.getRenderingScale();
-    ctx.extensions.glViewport (0, 0,
+    auto& ctx = openGLContext; // public member on JUCE 8 OpenGLAppComponent
+    const float scale = (float) ctx.getRenderingScale();
+    juce::gl::glViewport (0, 0,
                                (GLsizei) juce::roundToInt (getWidth()  * scale),
                                (GLsizei) juce::roundToInt (getHeight() * scale));
     juce::OpenGLHelpers::clear (juce::Colours::black);
@@ -400,11 +406,14 @@ void AetherAudioProcessorEditor::render()
     if (shader == nullptr || vbo == 0)
         return;
 
-    shader->bind();
-    if (auto* attr = shader->getAttribute ("position"))
+    shader->use();
+    juce::OpenGLShaderProgram::Attribute attr (*shader, "position");
+    const bool haveAttr = (GLint) attr.attributeID >= 0;
+    if (haveAttr)
     {
-        juce::glBindBuffer (GL_ARRAY_BUFFER, vbo);
-        attr->setPointer (2, GL_FLOAT, 0, nullptr);
+        juce::gl::glBindBuffer (GL_ARRAY_BUFFER, vbo);
+        juce::gl::glEnableVertexAttribArray (attr.attributeID);
+        juce::gl::glVertexAttribPointer (attr.attributeID, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
     }
 
     refreshCategories(); // keep dimming/toggle text in sync even when the host automates a category switch
@@ -469,9 +478,11 @@ void AetherAudioProcessorEditor::render()
     shader->setUniform ("uHigh",     (audioProcessor.getHigh()      + audioProcessor.getScHigh()      * scAmt) * rHigh);
     shader->setUniform ("uFlux",     (audioProcessor.getFlux()      + audioProcessor.getScFlux()      * scAmt) * react * fAmt);
 
-    juce::glDrawArrays (GL_TRIANGLES, 0, 3);
-    juce::glBindBuffer (GL_ARRAY_BUFFER, 0);
-    shader->unbind();
+    juce::gl::glDrawArrays (GL_TRIANGLES, 0, 3);
+    if (haveAttr)
+        juce::gl::glDisableVertexAttribArray (attr.attributeID);
+    juce::gl::glBindBuffer (GL_ARRAY_BUFFER, 0);
+    shader->release();
 }
 
 void AetherAudioProcessorEditor::resized()
