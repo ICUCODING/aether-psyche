@@ -1,0 +1,16 @@
+Aether Psychedelic Visualiser
+Copyright (c) Aether contributors. Freeware.
+
+You may install, copy and use this software free of charge on any of your
+own machines, for personal and commercial music-making. Redistribution of
+modified binaries requires the original notice to be kept.
+
+The plugin passes audio through unchanged and only analyses it; it is
+provided "as is", without warranty of any kind. The JUCE framework it is
+built with is separately licensed (GPLv3/commercial dual licence — see
+https://juce.com/juce-licence); the AAX SDK, when an AAX build is used,
+remains subject to Avid's licence terms.
+
+Photosensitivity warning: this visualiser can produce rapidly flashing
+imagery (strobe/glitch/flux effects at high settings). Keep those
+parameters modest at fullscreen, especially if you are photosensitive.

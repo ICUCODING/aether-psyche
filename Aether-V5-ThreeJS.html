@@ -1,0 +1,1403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Aether V6 — Ultimate Psychedelic Visualiser (Three.js)</title>
+<style>
+:root{--panel:rgba(10,12,22,.92);--line:rgba(255,255,255,.11);--dim:#8e96ad;--a:#5ef2d6;--b:#ff5fb7;--c:#ffc23c}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden;background:#000;color:#e9ecf5;font:13px/1.45 system-ui,"Segoe UI",Roboto,sans-serif}
+canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
+#ui{position:fixed;left:14px;top:14px;bottom:14px;width:min(332px,calc(100vw - 28px));overflow:auto;padding:16px;background:var(--panel);backdrop-filter:blur(18px);border:1px solid var(--line);border-radius:16px;z-index:10;transition:transform .25s,opacity .25s}
+#ui.off{transform:translateX(-120%);opacity:0;pointer-events:none}
+/* H = clean view: EVERY piece of text/chrome gone (panel, HUD, hint, toast, error box) */
+body.chrome-off #ui,body.chrome-off #hud,body.chrome-off #hint,body.chrome-off #toast,body.chrome-off #err{opacity:0!important;visibility:hidden!important;pointer-events:none!important}
+body.chrome-off #ui{transform:translateX(-120%)}
+#vthumbs{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;max-height:150px;overflow:auto;margin-top:8px}
+#vthumbs button{margin:0;padding:0;border:2px solid transparent;border-radius:8px;overflow:hidden;background:#131728}
+#vthumbs button.on{border-color:var(--b)}
+#vthumbs img{width:100%;aspect-ratio:16/9;object-fit:cover;display:block}
+#vthumbs span{display:block;padding:3px 4px;font-size:10px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#vstat{font-family:ui-monospace,monospace;font-size:11px;color:var(--dim);margin-top:6px;min-height:16px}
+h1{font-size:21px;font-weight:300;letter-spacing:.03em}
+h1 b{color:var(--a);font-weight:600}
+header span,h2,.dim{color:var(--dim);font-size:12px}
+h2{font-weight:600;margin-bottom:6px}
+section{margin-top:18px}
+button,select,.btn,input[type=text]{width:100%;margin-top:6px;padding:9px;font:inherit;color:inherit;background:#1d2234;border:1px solid transparent;border-radius:10px;cursor:pointer;text-align:center}
+input[type=text]{cursor:text;text-align:left}
+select{text-align:left}
+button:hover,.btn:hover{background:#283050}
+button.on,#chips button.on{background:var(--a);color:#04110e}
+button.rec.on{background:#ff3355;color:#fff}
+:focus-visible{outline:2px solid var(--b);outline-offset:2px}
+input[type=file]{display:none}
+.row{display:flex;gap:6px}.row>*{flex:1;min-width:0}
+#chips{display:flex;flex-wrap:wrap;gap:6px}#chips button{width:auto;margin:0;padding:6px 12px;border-radius:99px}
+label{display:block;margin-top:10px;color:#cfd4e4}output{float:right;color:var(--dim);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--a);margin-top:4px}
+.prow{display:flex;flex-wrap:wrap;align-items:flex-start;gap:2px 6px}
+.prow label{flex:1 1 calc(100% - 24px);margin-top:10px;order:1}
+.prow input[type=range]{flex:1 1 100%;order:3}
+.lockcb{flex:0 0 auto;width:16px;height:16px;margin:14px 0 0;accent-color:var(--a);cursor:pointer;order:2}
+.prow.locked label,.prow.locked input[type=range]{opacity:.45}
+label.chk{display:flex;gap:8px;align-items:center;cursor:pointer;margin-top:10px}
+label.chk input{width:16px;height:16px;accent-color:var(--a);flex:0 0 auto;margin:0}
+#thumbs{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;max-height:150px;overflow:auto;margin-top:8px}
+#thumbs img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;border:2px solid transparent;cursor:pointer}
+#thumbs img.on{border-color:var(--a)}
+#hud{position:fixed;right:14px;bottom:14px;padding:7px 11px;background:rgba(0,0,0,.55);border:1px solid var(--line);border-radius:10px;font:12px ui-monospace,monospace;z-index:10;text-align:right}
+#meters{display:flex;gap:3px;justify-content:flex-end;margin-top:5px}
+#meters i{display:block;width:26px;height:5px;border-radius:2px;background:#232a44;overflow:hidden}
+#meters i b{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--a),var(--b))}
+#hint{position:fixed;left:50%;bottom:64px;transform:translateX(-50%);text-align:center;font-size:15px;font-weight:300;pointer-events:none;text-shadow:0 2px 18px #000;z-index:5;color:#fff}
+#hint span{display:block;margin-top:4px;font-size:12px;color:#cfd4e4}
+#toast{position:fixed;left:50%;top:20px;transform:translateX(-50%);max-width:88vw;padding:9px 16px;background:var(--panel);border:1px solid var(--line);border-radius:10px;z-index:30;transition:opacity .3s;opacity:0;pointer-events:none;text-align:center}
+#toast.show{opacity:1}
+#err{position:fixed;inset:0;display:grid;place-content:center;padding:24px;background:#12060a;z-index:40}
+#err pre{margin-top:10px;max-width:82vw;white-space:pre-wrap;color:#ffb3c7;font:12px ui-monospace,monospace}
+details{margin-top:6px;border-top:1px solid var(--line);padding-top:6px}summary{cursor:pointer;color:#cfd4e4;font-weight:600;padding:4px 0}
+[hidden]{display:none!important}
+small.note{color:var(--dim);display:block;margin-top:6px;line-height:1.5}
+@media(prefers-reduced-motion:reduce){#ui,#toast{transition:none}}
+</style>
+<script type="importmap">
+{"imports":{
+ "three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+ "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+}}
+</script>
+<script>
+/* If the CDN (Three.js) cannot load, say so clearly instead of a blank page.
+   The original standalone file (Aether Visualizer.html, raw WebGL) still works offline. */
+window.__aetherBootTimer=setTimeout(function(){
+  if(!window.__aetherStarted){
+    var e=document.getElementById('err'); if(e){e.hidden=false;
+      document.getElementById('errmsg').textContent="Three.js did not load from the CDN within 10s.\nCheck your internet connection, or use the original offline Aether Visualizer.html (raw WebGL, no dependencies).";}
+  }
+},10000);
+</script>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="err" hidden><b>Aether V5 can't start</b><pre id="errmsg"></pre></div>
+<div id="hint">Generative plasma is running<span>Press H for a clean, text-free view · F fullscreen · V play/pause video · pick Mic / System / File for audio</span></div>
+<div id="toast" role="status"></div>
+
+<aside id="ui">
+<header><h1>Aether <b>V6</b> · Three.js</h1><span>Ultimate psychedelic visualiser — generative + image + video + webcam, audio-reactive, performance modes.<br>H clean view (all text off) · F fullscreen · R random · S smooth drift · N nudge · V video play/pause · 1–9 presets · ←/→ slideshow · Space auto</span></header>
+
+<section><h2>Performance mode</h2>
+<select id="quality" aria-label="Quality / performance mode">
+<option value="auto" selected>Auto — adapts resolution to hold frame rate (recommended)</option>
+<option value="eco">Eco / Small — 30 fps, 50% res, cheap shaders (laptop battery, second screen)</option>
+<option value="balanced">Balanced — up to 1.5× DPR, 60 fps</option>
+<option value="big">Big / Ultra — up to 2× DPR, 120 fps cap, finest raymarch &amp; glow</option>
+</select>
+<small class="note">Budget = pixels × passes × shader cost. Eco cuts all three; Big spends them. Auto steps resolution down/up once a second based on measured fps (same idea as V4).</small>
+<div class="row"><button id="shot" title="Save a PNG still">⬇ Screenshot</button><button id="rec" title="Record WebM (uses CPU/GPU — off in Eco)">● Record</button></div>
+</section>
+
+<section><h2>Audio — low latency</h2>
+<div class="row"><button id="mic" data-m="mic">Microphone</button><button id="sys" data-m="sys">System / Tab</button></div>
+<div class="row"><button id="afile" data-m="file">Audio file</button><button id="ademo" data-m="demo">Demo (no audio)</button></div>
+<div class="row"><button id="aoff">Off</button><button id="adevbtn" title="List microphone / loopback input devices (e.g. VB-CABLE, BlackHole)">Refresh devices</button></div>
+<select id="adev" aria-label="Audio input device"><option value="">Default input device</option></select>
+<select id="fft" aria-label="FFT size — smaller is lower latency, coarser bass">
+<option value="512">FFT 512 — lowest latency (~12 ms window)</option>
+<option value="1024">FFT 1024 — low latency, good bass</option>
+<option value="2048" selected>FFT 2048 — balanced default</option>
+<option value="4096">FFT 4096 — finest bass, ~93 ms window (not for beat sync)</option>
+</select>
+<small class="note">Internal audio from Ableton: route the track to a virtual cable (VB-CABLE on Windows / BlackHole on macOS), pick it above as the input — or use “System / Tab” in Chrome/Edge and share the tab/screen with audio. macOS: system-audio sharing is Windows/ChromeOS only; a cable device works everywhere. See PLUGIN-ABLETON-LIVE-12.md.</small>
+<label class="chk"><input type="checkbox" id="agc" checked> Auto-level (quiet/loud passages normalised so the picture keeps moving)</label>
+<input id="ai" type="file" accept="audio/*">
+<div id="as"></div>
+<small class="note">Musical response is per-band and direct (no BPM inference): <b>sub</b> pulse pumps zoom/glow, <b>low-mid flux</b> kicks spiral/bend, <b>presence/air flux</b> kicks prism/glitch/grain, tonal peaks steer hue only when confident, spectral flatness (noisy vs tonal) steers grain/sparkle. React&nbsp;▸&nbsp;sub/mid/high sliders weight each family.</small>
+</section>
+
+<section><h2>Generator / source</h2>
+<select id="mode" aria-label="Generator or source mode">
+<option value="1" selected>Plasma — domain-warped fractal FBM (iq-style)</option>
+<option value="2">Tunnel — polar infinite corridor</option>
+<option value="3">Gyroid — raymarched 3D lattice</option>
+<option value="4">Mandala — spiral polar rings</option>
+<option value="5">Cellular — Voronoi cells &amp; veins</option>
+<option value="6">Gaussian Splats — soft 3D-splat cloud field</option>
+<option value="7">Flowfield — curl-noise streamlines a tracer rides</option>
+<option value="8">Interference — colliding wave sources</option>
+<option value="9">Contour — topographic isolines</option>
+<option value="10">Spectrum — circular spectrum + waveform visualiser</option>
+<option value="11">Nebula — ridged multifractal clouds + sparking stars</option>
+<option value="12">Truchet — flipping arc tiles</option>
+<option value="0">Media — image / video / webcam kaleidoscope</option>
+</select>
+<select id="palette" aria-label="Colour palette">
+<option value="0" selected>Rainbow cosine (Inigo Quilez-style)</option>
+<option value="1">Sunset / ember</option>
+<option value="2">Acid / toxic</option>
+<option value="3">Ice / ultraviolet</option>
+<option value="4">Mono ink (edges only)</option>
+</select>
+<div class="row"><button id="cam">Webcam source</button><button id="camoff">Camera off</button></div>
+<small class="note">Generators need no media and never “run out”. Media mode (0) uses the most recently loaded source — image library, video playlist below, or webcam — through the same kaleidoscope / flow / echo / pigment-mix stack.</small>
+</section>
+
+<section><h2>Presets</h2><div id="chips"></div>
+<div class="row"><button id="rand" title="Key R">Randomize (jump)</button><button id="nudge" title="Key N">Nudge</button></div>
+<button id="smooth" title="Key S — params wander slowly; generator/source does NOT change">Smooth randomize (drift)</button>
+<div id="smoothctl"></div>
+<div id="rs"></div>
+<div class="row"><button id="lockall" title="Freeze every parameter">Lock all ☑→☐</button><button id="unlockall" title="Let every parameter randomize/drift">Unlock all</button></div>
+<label class="chk"><input type="checkbox" id="shakeOn" checked> Enable flux shake (uncheck = shake forced to 0, slider ignored)</label>
+<div class="row"><input id="pname" type="text" placeholder="Name this look" maxlength="24"><button id="psave" style="flex:0 0 72px">Save</button></div>
+<small class="note">Every Look slider has a ☑ on its right: checked = included in Randomize / Nudge / Smooth drift, unchecked = stays static. React, Sensitivity and Speed start locked (as in V4) — check them if you want them randomised too. Locks persist.</small>
+</section>
+
+<section><h2>Look</h2><div id="sl"></div></section>
+
+<section><h2>Images (Image mode / slideshow)</h2>
+<div class="row"><label class="btn">Images<input id="fi" type="file" multiple accept="image/*"></label><label class="btn">Folder<input id="fo" type="file" webkitdirectory multiple></label></div>
+<select id="cap" aria-label="Max image size on load"><option value="1024">Max 1024 px on load</option><option value="2048" selected>Max 2048 px on load</option><option value="4096">Max 4096 px on load</option></select>
+<select id="fit" aria-label="Image fit"><option value="0">Fill screen</option><option value="1">Fit inside</option><option value="2">Stretch / mirror</option></select>
+<div id="thumbs"></div><button id="forget">Forget saved images</button>
+<small class="note">Only the current + next images are uploaded as GPU textures; older ones are evicted (see ensureTex). Saved copies persist in IndexedDB.</small>
+</section>
+
+<section><h2>Video (Media mode)</h2>
+<div class="row"><label class="btn">Video files<input id="fv" type="file" multiple accept="video/*"></label><label class="btn">Video folder<input id="fvo" type="file" webkitdirectory multiple accept="video/*"></label></div>
+<div class="row"><input id="vurl" type="text" placeholder="Paste a video URL (CORS permitting)"><button id="vurlload" style="flex:0 0 72px">Load</button></div>
+<div class="row"><button id="vplay" title="Key V">⏸ Pause video</button><button id="vfreeze" title="Hold this frame — feedback smears it">❄ Freeze frame</button></div>
+<div class="row"><button id="vstepb" title="Step back 1 frame (pauses)">◂ Frame</button><button id="vstepf" title="Step forward 1 frame (pauses)">Frame ▸</button><button id="vrev" title="Play backwards by scrubbing">◂◂ Reverse</button><button id="vnext">Next video</button></div>
+<label class="chk"><input type="checkbox" id="vloop" checked> Loop playlist</label>
+<label class="chk"><input type="checkbox" id="vsteppy"> Steppy playback (8 fps frame-hold quantise)</label>
+<label class="chk"><input type="checkbox" id="cutclear" checked> Clear trails on scene cuts (video)</label>
+<div id="vscrubctl"></div>
+<div id="vrctl"></div>
+<div id="vthumbs"></div><div id="vstat">No video loaded — drag a video file onto the window, or use the buttons above.</div>
+<button id="vforget">Forget videos</button>
+<small class="note">Video rides the full Media pipeline: kaleidoscope, flow-melt (Look ▸ Motion), echo ghost, generator pigment-mix, datamosh tears. Drag &amp; drop accepts mixed image+video drops. Videos are <b>not</b> persisted (too large) — images still are. Deep link: <code>?vid=&lt;url&gt;</code>. Keys: <b>V</b> play/pause.</small>
+</section>
+
+<section><h2>Slideshow</h2>
+<div class="row"><button id="prev">Previous</button><button id="next">Next</button></div>
+<div class="row"><button id="auto" class="on">Auto</button><button id="shuf">Shuffle</button></div><div id="ss"></div>
+</section>
+
+<section><h2>About the effects</h2>
+<small class="note">Per-band musical mapping (no BPM/tempo inference — everything is a direct, continuous function of the incoming spectrum): <b>sub-bass pulse</b> pumps zoom/glow and sends travelling waves radially; <b>low-band flux</b> kicks zoom/shake, <b>mid-band flux</b> kicks spin/spiral/bend (petals), <b>high-band flux + pulses</b> kick prism/glitch/grain and step the hat sequencer (chroma → glitch → pulse → grain…); <b>confident tonal peaks</b> steer hue, spectral centroid steers saturation, spectral flatness (noisy ↔ tonal) steers sparkle. Auto-level normalises quiet/loud passages. Bright/dark media are exposure-normalised by measured mean luminance, grain/static is capped so it can’t bury the picture, and the output guard keeps both extremes off pure white/black. Feedback (trails) is MilkDrop-style, with optional datamosh block-tears. Photosensitivity caution: avoid high Glitch/Shake/Strobo at full screen.</small>
+</section>
+</aside>
+
+<div id="hud"><span id="fps">… fps</span><div id="meters" title="Sub pulse · Bass · Mid · High · Spectral flux · High-band sparkle"><i><b id="mSub"></b></i><i><b id="mB"></b></i><i><b id="mM"></b></i><i><b id="mH"></b></i><i><b id="mBeat"></b></i><i><b id="mSpark"></b></i></div></div>
+
+<script type="module">
+import * as THREE from 'three';
+window.__aetherStarted=true; clearTimeout(window.__aetherBootTimer);
+const $=id=>document.getElementById(id);
+function toast(m){const t=$("toast");t.textContent=m;t.classList.add("show");clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove("show"),3400)}
+function fail(m){$("errmsg").textContent=m;$("err").hidden=false;console.error(m)}
+
+/* ================= Parameters & presets =================
+   Grouped like V4, plus Feedback (MilkDrop warp), extra generators, solarize.
+   Ranges chosen so Randomize (below) stays musical. */
+const G=[
+ ["Kaleidoscope",{faces:["Faces (mirror segments)",1,32,1],rot:["Rotation",-1,1,.01],spin:["Face spin",-2,2,.01],bend:["Face bend",0,2,.01],swirl:["Swirl",0,3,.01],spiral:["Spiral twist",0,3,.01],tiles:["Tiling / repeat",1,6,.01],polar:["Polar warp",0,1,.01],zoom:["Base zoom",0.25,3,.01],shear:["Shear / skew",-1,1,.01],drift:["Slow drift pan",0,1,.01]}],
+ ["Motion & warp",{tunnel:["Tunnel depth",0,2,.01],breathe:["Breathe (bass pump)",0,2,.01],morph:["Liquid morph",0,2,.01],ripple:["Ripple",0,2,.01],turb:["Domain warp strength",0,2,.01],lens:["Lens barrel/pincushion",-1,1,.01],shake:["Flux shake",0,2,.01],glitch:["Glitch slices (flux)",0,2,.01],flow:["Flow-field melt (curl advection)",0,2,.01],speed:["Speed",0.05,3,.01]}],
+ ["Feedback trails (MilkDrop warp)",{feedback:["Trail amount",0,1,.01],fbZoom:["Trail zoom",-1,1,.01],fbSpin:["Trail spin",-1,1,.01],fbHue:["Trail hue drift",0,1,.01],fbDecay:["Trail persistence",0.8,0.995,.001],mosh:["Datamosh (block tears in trails)",0,1,.01]}],
+ ["Temporal & media",{ghost:["Echo ghost (media modes)",0,1,.01],genMix:["Generator pigment mix (media modes)",0,1,.01],strobo:["Strobo (frame-hold quantise)",0,1,.01]}],
+ ["Colour",{hue:["Hue shift",0,1,.01],hueSpeed:["Hue cycle",-1,1,.01],sat:["Saturation",0,2,.01],contrast:["Contrast",.5,2,.01],gradMap:["Gradient map",0,1,.01],rainbow:["Rainbow wash",0,1,.01],chroma:["Prism / chromatic aberration",0,1,.01],glow:["Glow / bloom-ish blur",0,2,.01],posterize:["Posterize",0,1,.01],invert:["Invert",0,1,.01],solarize:["Solarize",0,1,.01]}],
+ ["Edges & screen",{neon:["Neon edges (image/cellular)",0,2,.01],postNeon:["Post edge-glow (Sobel, all sources)",0,2,.01],smear:["Directional smear",0,1,.01],sortAmt:["Pixel-sort streaks",0,1,.01],zoomblur:["Zoom blur (radial)",0,1,.01],mosaic:["Mosaic / pixelate",0,1,.01],scan:["Scanlines / CRT",0,1,.01],grain:["Film grain",0,1,.01],vignette:["Vignette",0,1,.01]}],
+ ["Audio",{react:["Audio reactivity",0,2,.01],sens:["Audio sensitivity",0.2,3,.01],reactSub:["React ▸ sub-bass",0,2,.01],reactMid:["React ▸ mids",0,2,.01],reactHigh:["React ▸ highs",0,2,.01],fluxAmt:["Spectral-flux sensitivity",0,2,.01]}]];
+const DEF={faces:8,rot:.08,spin:0,bend:0,swirl:.4,spiral:1.2,tiles:1,polar:0,zoom:1,shear:0,drift:0,tunnel:.6,breathe:.3,morph:.8,ripple:.4,turb:.8,lens:0,shake:0,glitch:0,flow:0,speed:1,
+ feedback:.42,fbZoom:.3,fbSpin:.2,fbHue:.2,fbDecay:.95,mosh:0,ghost:0,genMix:0,strobo:0,hue:0,hueSpeed:.05,sat:1.05,contrast:1.02,gradMap:0,rainbow:.2,chroma:.3,glow:.35,posterize:0,invert:0,solarize:0,
+ neon:.3,postNeon:0,smear:0,sortAmt:0,zoomblur:0,mosaic:0,scan:0,grain:.08,vignette:.3,react:1,sens:1,reactSub:1,reactMid:1,reactHigh:1,fluxAmt:1};
+const P={}; G.forEach(g=>Object.assign(P,g[1]));
+/* ===== Anti-extreme guardrails + per-param locks + smooth drift =====
+   Randomize/Nudge/Smooth never exceed SAFE ranges (narrower than the sliders),
+   and an exposure budget stops feedback+glow+neon+rainbow stacking into a
+   white screen (or the inverse into black). The shaders additionally soft-clip
+   (see softSrc/guardCol), so even manual extremes can't blow out completely. */
+const SAFE={faces:[2,24],speed:[0.35,2.2],feedback:[0,0.78],fbDecay:[0.86,0.97],fbZoom:[-0.7,0.7],fbSpin:[-0.7,0.7],
+ glow:[0,1.15],neon:[0,1.25],postNeon:[0,1.3],rainbow:[0,0.65],chroma:[0,0.75],sat:[0.55,1.45],contrast:[0.72,1.35],hueSpeed:[-0.7,0.7],
+ gradMap:[0,0.85],posterize:[0,0.65],invert:[0,0.65],solarize:[0,0.6],shake:[0,0.9],glitch:[0,1.0],zoomblur:[0,0.7],
+ mosaic:[0,0.7],scan:[0,0.55],grain:[0,0.38],vignette:[0,0.75],breathe:[0,1.4],tunnel:[0,1.8],turb:[0,1.6],morph:[0,1.6],
+ zoom:[0.35,2.6],shear:[-0.7,0.7],drift:[0,0.8],flow:[0,1.6],mosh:[0,0.85],ghost:[0,0.85],genMix:[0,0.85],strobo:[0,0.85],
+ smear:[0,0.8],sortAmt:[0,0.8],reactSub:[0.1,1.8],reactMid:[0.1,1.8],reactHigh:[0.1,1.8],fluxAmt:[0.1,1.8],
+ react:[0.15,1.8],sens:[0.35,2.2],hue:[0,1]};
+function clampP(k,v){const b=P[k];if(!b)return v;v=Math.min(b[2],Math.max(b[1],v));const s=SAFE[k];if(s)v=Math.min(s[1],Math.max(s[0],v));if(b[3]>=1)v=Math.round(v);return v}
+function exposureGuard(p){const load=(p.feedback||0)*0.85+(p.glow||0)*0.30+(p.neon||0)*0.22+(p.rainbow||0)*0.25;const LIM=1.02;
+ if(load>LIM){const f=LIM/load;const sc=k=>isLocked(k)?1:f; /* locked params are never moved, even by the guard */
+  p.feedback=(p.feedback||0)*sc("feedback");p.glow=(p.glow||0)*sc("glow");p.neon=(p.neon||0)*sc("neon");p.rainbow=(p.rainbow||0)*sc("rainbow")}return p}
+/* locks: true = static. react/sens/speed default locked (V4 behaviour). */
+let locks={react:true,sens:true,speed:true,reactSub:true,reactMid:true,reactHigh:true,fluxAmt:true};
+try{locks={...locks,...JSON.parse(localStorage.getItem("aether5.locks")||"{}")}}catch{}
+const lockUI={};
+const isLocked=k=>locks[k]===true;
+function saveLocks(){try{localStorage.setItem("aether5.locks",JSON.stringify(locks))}catch{}}
+function setLock(k,v){locks[k]=v;saveLocks();const u=lockUI[k];if(u){u.box.checked=!v;u.wrap.classList.toggle("locked",v)}}
+/* smooth drift: each unlocked param follows a slow sine around its current
+   ("home") value — bounded, jump-free, and it never touches mode/source. */
+const Smooth={on:false,speed:1,t:0,state:{}};
+function smoothInit(){Smooth.t=0;Smooth.state={};
+ for(const k in P){if(isLocked(k))continue;const[,mn,mx]=P[k];const s=SAFE[k]||[mn,mx];
+  const lo=Math.max(mn,s[0]),hi=Math.min(mx,s[1]),home=Math.min(hi,Math.max(lo,tgt[k]));
+  const frac=k==="faces"?.12:k==="hue"?.30:k==="fbDecay"?.5:.20;
+  Smooth.state[k]={home,amp:(hi-lo)*frac,freq:rnd(.12,.45)*(Math.random()<.25?1.8:1),phase:rnd(0,6.28318)}}}
+function smoothUpdate(dt){if(!Smooth.on)return;Smooth.t+=dt*Smooth.speed;
+ for(const k in Smooth.state){if(isLocked(k))continue;const s=Smooth.state[k];
+  tgt[k]=clampP(k,s.home+s.amp*(Math.sin(Smooth.t*s.freq+s.phase)-Math.sin(s.phase)));setters[k]&&setters[k](tgt[k])}}
+let shakeOn=true;try{shakeOn=localStorage.getItem("aether5.shakeOn")!=="0"}catch{}
+let agcOn=true;try{agcOn=localStorage.getItem("aether5.agcOn")!=="0"}catch{}
+/* feedback clear pulse: 1 right after a source/mode switch or a video scene cut,
+   decays to 0 — the previous-frame buffer is faded out instead of smearing ghosts of the old source. */
+let fbClear=0;
+function pulseClear(){fbClear=1}
+/* mode/palette: 0 image,1 plasma,2 tunnel,3 gyroid,4 mandala,5 cellular */
+const BUILTIN={
+ Plasma:{mode:1,palette:0,feedback:.35,rainbow:.15,glow:.25},
+ Tunnel:{mode:2,palette:0,tunnel:1.4,spiral:2,faces:6,feedback:.5,fbZoom:.4,glow:.5,chroma:.4},
+ Gyroid:{mode:3,palette:0,tunnel:.15,spiral:.2,faces:4,turb:.35,morph:.3,feedback:.2,fbDecay:.94,glow:.3,sat:1.1},
+ Mandala:{mode:4,palette:1,faces:12,spiral:1.8,swirl:.8,tunnel:.3,feedback:.45,fbSpin:.3,glow:.4},
+ Cellular:{mode:5,palette:2,faces:8,turb:.5,morph:.8,neon:1.2,feedback:.4,glow:.5,chroma:.5},
+ Liquid:{mode:1,faces:3,rot:.05,tunnel:.2,spiral:.3,morph:1.6,ripple:1.2,turb:1.2,chroma:.15,rainbow:.1,neon:0,glow:.3,feedback:.7,fbZoom:.2,palette:0},
+ Kaleido:{mode:1,faces:16,rot:.25,tunnel:.4,spiral:.6,morph:.4,ripple:.1,chroma:.2,rainbow:.5,neon:.2,glow:.2,feedback:.3,palette:0},
+ Neon:{mode:0,faces:8,rot:.1,tunnel:.8,spiral:1,morph:.3,ripple:.3,chroma:.6,rainbow:.5,neon:1.15,glow:.55,feedback:.38,palette:0},
+ Dream:{mode:1,faces:5,rot:.04,tunnel:.3,spiral:.8,morph:1.1,ripple:.7,turb:.9,chroma:.3,rainbow:.25,neon:.1,glow:.65,feedback:.5,fbDecay:.95,fbZoom:.15,palette:1},
+ Clean:{mode:0,faces:1,rot:0,tunnel:0,spiral:0,morph:0,ripple:0,turb:0,chroma:0,rainbow:0,neon:0,glow:0,feedback:0,palette:0},
+ Trails:{mode:1,faces:6,rot:.2,spin:.4,tunnel:.5,spiral:.8,morph:.5,turb:.7,feedback:.68,fbZoom:.5,fbSpin:.4,fbHue:.6,fbDecay:.965,glow:.5,neon:.2,palette:0},
+ Vortex:{mode:4,faces:7,rot:.1,spin:.6,bend:1.4,swirl:1.8,spiral:1.2,polar:.25,tunnel:1,morph:.4,turb:.8,chroma:.3,glow:.4,feedback:.6,palette:2},
+ Glitch:{mode:0,faces:4,rot:.05,glitch:1.2,mosaic:.15,chroma:.6,scan:.6,grain:.5,shake:.8,rainbow:0,neon:.6,posterize:.2,morph:.2,tunnel:.4,turb:.3,feedback:.3,palette:0},
+ Acid:{mode:1,faces:12,rot:.2,spin:.3,bend:.6,turb:1.1,gradMap:.8,hueSpeed:.5,posterize:.25,sat:1.4,contrast:1.2,feedback:.6,fbHue:.3,rainbow:0,glow:.6,morph:.7,palette:2},
+ Splat:{mode:6,palette:0,faces:6,spiral:.8,tunnel:.3,turb:.5,morph:1,feedback:.45,fbDecay:.95,glow:.5,neon:.4,chroma:.3,rainbow:.2},
+ Flow:{mode:7,palette:0,faces:4,tiles:1.2,tunnel:.2,spiral:.4,swirl:.3,morph:.9,turb:.8,flow:.6,feedback:.45,fbDecay:.95,glow:.4,chroma:.35,sat:1.15,rainbow:.15,postNeon:.3},
+ Waves:{mode:8,palette:0,faces:6,spiral:.5,tunnel:.2,ripple:1.2,turb:.4,morph:.4,feedback:.45,fbDecay:.95,glow:.5,chroma:.4,neon:.7},
+ Contour:{mode:9,palette:1,faces:5,turb:1,morph:.6,neon:1,feedback:.35,fbDecay:.94,glow:.3,gradMap:.3},
+ Spectrum:{mode:10,palette:0,faces:8,tiles:1,spiral:.15,tunnel:0,swirl:.2,feedback:.35,fbDecay:.95,glow:.5,chroma:.3,neon:.4,sat:1.2},
+ Nebula:{mode:11,palette:3,faces:3,tiles:1,tunnel:.15,spiral:.3,morph:.7,turb:1,feedback:.4,fbDecay:.95,glow:.6,chroma:.4,rainbow:.1,postNeon:.55,sat:1.15},
+ Truchet:{mode:12,palette:2,faces:6,tiles:1.6,tunnel:.25,spiral:.5,morph:.4,turb:.3,feedback:.35,fbDecay:.94,glow:.35,chroma:.3,postNeon:.7,neon:.5},
+ ImageKaleido:{mode:0,faces:10,rot:.15,tunnel:.7,spiral:1.4,morph:.8,ripple:.4,chroma:.25,rainbow:.35,neon:.4,glow:.2,feedback:.55,palette:0},
+ VideoMelt:{mode:0,faces:6,rot:.12,tunnel:.5,spiral:.9,morph:.9,ripple:.5,turb:.7,flow:1.3,ghost:.45,genMix:.45,mosh:.35,chroma:.35,rainbow:.2,neon:.3,postNeon:.4,glow:.35,feedback:.5,fbDecay:.955,palette:0},
+ Strobe:{mode:1,faces:8,strobo:.75,mosh:.4,smear:.3,sortAmt:.25,feedback:.3,fbDecay:.92,glow:.4,chroma:.5,palette:2}};
+const cur={...DEF},tgt={...DEF},setters={};
+let curMode=1,curPalette=0,custom={},curPreset="";
+try{custom=JSON.parse(localStorage.getItem("aether5.presets")||"{}")}catch{}
+const allPresets=()=>({...BUILTIN,...custom});
+function saveCustom(){try{localStorage.setItem("aether5.presets",JSON.stringify(custom))}catch{toast("Couldn't save: browser storage is blocked")}}
+function setTarget(p,n){
+ for(const k in P){if(p[k]!==undefined){tgt[k]=p[k];setters[k]&&setters[k](p[k])}}
+ cur.faces=tgt.faces;
+ if(p.mode!==undefined){curMode=+p.mode;$("mode").value=String(curMode)}
+ if(p.palette!==undefined){curPalette=+p.palette;$("palette").value=String(curPalette)}
+ if(Smooth.on)smoothInit(); /* re-home drift to the new preset/random values, no jump */
+ curPreset=n||"";chips();updateHint();
+}
+function apply(n){setTarget({...DEF,...allPresets()[n]},n)}
+function chips(){const box=$("chips");box.textContent="";Object.keys(allPresets()).forEach((n,i)=>{const b=document.createElement("button");b.textContent=n;
+ b.title=(i<9?"Key "+(i+1):"")+(custom[n]?" · right-click to delete · saved by you":"");b.className=n===curPreset?"on":"";b.onclick=()=>apply(n);
+ b.oncontextmenu=e=>{e.preventDefault();if(custom[n]&&confirm('Delete preset "'+n+'"?')){delete custom[n];saveCustom();chips()}};box.append(b)})}
+$("psave").onclick=()=>{const n=$("pname").value.trim();if(!n)return toast("Give the look a name first");
+ if(BUILTIN[n])return toast("That name belongs to a built-in preset");
+ custom[n]={...Object.fromEntries(Object.keys(P).map(k=>[k,tgt[k]])),mode:curMode,palette:curPalette};
+ saveCustom();curPreset=n;$("pname").value="";chips();toast('Saved "'+n+'"')};
+function slider(par,txt,min,max,step,val,cb,lockKey){
+ const wrap=document.createElement("div");wrap.className="prow";
+ const l=document.createElement("label"),o=document.createElement("output"),r=document.createElement("input");
+ const f=v=>step>=1?v:(+v).toFixed(step<0.01?3:2);l.append(txt,o);Object.assign(r,{type:"range",min,max,step,value:val});o.textContent=f(val);
+ r.oninput=()=>{o.textContent=f(r.value);cb(+r.value)};wrap.append(l,r);
+ if(lockKey){
+  const box=document.createElement("input");box.type="checkbox";box.className="lockcb";
+  box.checked=!isLocked(lockKey);
+  box.title="Include in Randomize / Nudge / Smooth drift (uncheck = keep this parameter static)";
+  box.setAttribute("aria-label","Randomize "+txt);
+  box.onchange=()=>{setLock(lockKey,!box.checked);if(Smooth.on)smoothInit()};
+  wrap.append(box);wrap.classList.toggle("locked",isLocked(lockKey));lockUI[lockKey]={box,wrap};
+ }
+ par.append(wrap);return v=>{r.value=v;o.textContent=f(v)}}
+G.forEach(([gn,ps],gi)=>{const d=document.createElement("details");d.open=gi<2;d.innerHTML="<summary>"+gn+"</summary>";$("sl").append(d);
+ for(const k in ps){const[t,mn,mx,st]=ps[k];setters[k]=slider(d,t,mn,mx,st,DEF[k],v=>{cur[k]=tgt[k]=v;curPreset="";chips()},k)}});
+const rnd=(a,b)=>a+Math.random()*(b-a),RARE=["mosaic","scan","grain","glitch","posterize","zoomblur","gradMap","shake","solarize","invert","mosh","strobo","sortAmt","smear"];
+function randomValue(k){const[,mn,mx]=P[k];
+ const v=k==="faces"?Math.round(rnd(3,20)):k==="sat"?rnd(.7,1.35):k==="contrast"?rnd(.8,1.3):
+  k==="sens"?rnd(.6,1.7):k==="speed"?rnd(.5,1.8):k==="react"?rnd(.3,1.6):
+  k==="tiles"?(Math.random()<.7?1:rnd(1.5,3.5)):k==="fbDecay"?rnd(.9,.97):
+  k==="invert"?(Math.random()<.08?1:0):
+  mn<0?rnd(mn,mx)*.6:Math.random()<(RARE.includes(k)?.18:.5)?rnd(.15,.75)*mx:0;
+ return clampP(k,v)}
+function randomize(){const p={...tgt};
+ for(const k in P){if(isLocked(k))continue;p[k]=randomValue(k)}
+ exposureGuard(p);
+ for(const k in P)if(!isLocked(k))p[k]=clampP(k,p[k]);
+ p.mode=[1,1,2,3,4,5,6,7,8,9,10,11,12,0,0][Math.random()*15|0]; p.palette=Math.random()*5|0;
+ setTarget(p)}
+function nudge(){const p={...tgt};
+ for(const k in P){if(isLocked(k))continue;const[,mn,mx]=P[k];p[k]=clampP(k,tgt[k]+rnd(-.15,.15)*(mx-mn))}
+ exposureGuard(p);setTarget(p)}
+function toggleSmooth(force){Smooth.on=force!==undefined?force:!Smooth.on;
+ const b=$("smooth");b.classList.toggle("on",Smooth.on);
+ b.textContent=Smooth.on?"Smooth randomize: ON — tap to stop":"Smooth randomize (drift)";
+ if(Smooth.on){smoothInit();toast("Smooth drift on — generator/source stays put; uncheck a param's ☑ to freeze it")}
+ else toast("Smooth drift off — params stay where they are")}
+$("rand").onclick=randomize;$("nudge").onclick=nudge;$("smooth").onclick=()=>toggleSmooth();
+const smoothSpeedSetter=slider($("smoothctl"),"Smooth drift speed",0.1,4,.05,1,v=>{Smooth.speed=v});
+$("lockall").onclick=()=>{for(const k in P)setLock(k,true);if(Smooth.on)smoothInit();toast("All parameters locked — Randomize/Nudge/Smooth will not move them")};
+$("unlockall").onclick=()=>{for(const k in P)setLock(k,false);if(Smooth.on)smoothInit();toast("All parameters unlocked")};
+{const so=$("shakeOn");so.checked=shakeOn;
+ so.onchange=()=>{shakeOn=so.checked;try{localStorage.setItem("aether5.shakeOn",shakeOn?"1":"0")}catch{};
+  toast(shakeOn?"Flux shake ENABLED":"Flux shake OFF — the Shake slider is forced to 0")}};
+slider($("rs"),"Auto-randomize every (s, 0 = off)",0,60,1,0,v=>{S.rEvery=v;S.rT=0});
+$("mode").onchange=e=>{curMode=+e.target.value;curPreset="";pulseClear();chips();updateHint()};
+$("palette").onchange=e=>{curPalette=+e.target.value};
+function updateHint(){$("hint").hidden = curMode!==0 && Lib.items.length>0 ? true : curMode!==0 ? false : !Lib.items.length;
+ $("hint").firstChild.textContent = curMode===0 ? (Lib.items.length?"Image kaleidoscope":"Drop images here, or use Images / Folder") :
+  ["","Plasma — domain-warped FBM","Tunnel — polar infinity","Gyroid — raymarched lattice","Mandala — spiral polar","Cellular — Voronoi","Gaussian Splats — splat cloud","Flowfield — curl-noise streamlines","Interference — colliding waves","Contour — topographic isolines","Spectrum — circular spectrum + waveform","Nebula — ridged clouds + stars","Truchet — flipping arc tiles"][curMode]||"";
+ $("hint").querySelector("span").textContent = curMode===0&&!Lib.items.length&&!Vid.items.length ? "Showing a demo texture until you load your own" : curMode===0?"H clean view · V video play/pause · ←/→ next media":"H clean view · F fullscreen · R random";}
+
+/* ================= Shaders ================= */
+const COMMON=/* glsl */`
+float hash21(vec2 p){p=fract(p*vec2(234.34,435.345));p+=dot(p,p+34.23);return fract(p.x*p.y);}
+float vnoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+ float a=hash21(i),b=hash21(i+vec2(1,0)),c=hash21(i+vec2(0,1)),d=hash21(i+vec2(1,1));
+ return mix(mix(a,b,f.x),mix(c,d,f.x),f.y);}
+mat2 rot2(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}
+vec3 hueRot(vec3 c,float h){float a=h*6.28318,cs=cos(a),sn=sin(a);vec3 k=vec3(.57735);return c*cs+cross(k,c)*sn+k*dot(k,c)*(1.-cs);}
+vec2 mir(vec2 u){return 1.-abs(1.-mod(u,2.));}
+`;
+/* fbm + palette need uniforms, declared in source shader before these are spliced in */
+const SRC_HEAD=/* glsl */`
+uniform vec2 uRes,uMouse,uSzA,uSzB;
+uniform float uTime,uBlend,uFit,uFaces,uRot,uSpin,uBend,uSwirl,uSpiral,uTiles,uPolar,uTunnel,uBreathe,uMorph,uRipple,uTurb,uLens,uShake,uGlitch;
+uniform float uRainbow,uNeon,uFeedback,uFbZoom,uFbSpin,uFbHue,uFbDecay,uBass,uMid,uHigh,uFlux,uReact;
+uniform float uZoom,uShear,uDrift,uFlow,uMosh,uGhost,uGenMix,uFbClear;
+uniform float uFluxLow,uFluxMid,uFluxHigh,uMidPulse,uHighPulse,uFlat,uCrest;
+uniform float uLowPulse,uWavePhase,uHatGlitch,uImgLum,uFluxKick,uTone;
+uniform int uMode,uPalette,uOctaves,uSteps;
+varying vec2 vUv;
+float fbm(vec2 p){float v=0.,a=.5;mat2 m=mat2(1.6,1.2,-1.2,1.6);
+ for(int i=0;i<6;i++){if(i>=uOctaves)break;v+=a*(vnoise(p)*2.-1.);p=m*p*1.02;a*=.5;}return v*.5+.5;}
+vec3 palette(float t){
+ if(uPalette==1)return mix(vec3(.05,.02,.12),vec3(1.,.45,.1),clamp(t,0.,1.))*(0.6+0.6*t);            // sunset/ember
+ if(uPalette==2)return .5+.5*cos(6.28318*(t+vec3(0.,.9,.35)))*vec3(1.2,1.,.4);                        // acid
+ if(uPalette==3)return mix(vec3(.02,.05,.25),vec3(.4,.9,1.),clamp(t,0.,1.));                          // ice/UV
+ if(uPalette==4)return vec3(clamp(t,0.,1.));                                                          // mono ink
+ return .5+.5*cos(6.28318*(t+vec3(0.,.33,.67)));}                                                     // iq rainbow
+/* cheap 2-octave noise + its perpendicular gradient (= a divergence-free curl
+   field): drives flow-melt advection and the Flowfield generator. */
+float n2(vec2 p){return vnoise(p)*.65+vnoise(p*2.13+7.3)*.35;}
+vec2 curlField(vec2 p){
+ float e=.18;
+ float gx=n2(p+vec2(e,0.))-n2(p-vec2(e,0.));
+ float gy=n2(p+vec2(0.,e))-n2(p-vec2(0.,e));
+ return vec2(-gy,gx);}
+vec2 fitUV(vec2 uv,vec2 s){
+ if(uFit>1.5)return mir(vec2(uv.x,1.-uv.y));
+ float sr=uRes.x/max(uRes.y,1.),ir=s.x/max(s.y,1.),k=ir/sr;bool wide=sr>ir;vec2 p=uv-.5;
+ if(uFit<.5){if(wide)p.y*=k;else p.x/=k;}else{if(wide)p.x/=k;else p.y*=k;}
+ return mir(vec2(p.x+.5,1.-(p.y+.5)));}
+vec3 voro(vec2 p,out float edge){
+ vec2 ip=floor(p),fp=fract(p);float f1=8.,f2=8.,id=0.;
+ for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
+  vec2 g=vec2(float(i),float(j));
+  vec2 o=vec2(hash21(ip+g),hash21(ip+g+19.19))*.7+.15*sin(uTime*.4+6.28*hash21(ip+g+7.7));
+  vec2 r=g+o-fp;float d=dot(r,r);
+  if(d<f1){f2=f1;f1=d;id=hash21(ip+g+3.1);}else if(d<f2)f2=d;}
+ edge=sqrt(f2)-sqrt(f1);return vec3(sqrt(f1),id,edge);}
+`;
+const SRC_FRAG=COMMON+SRC_HEAD+/* glsl */`
+uniform sampler2D uTex,uTexB,uPrev,uSpectrum,uWaveTex;
+vec2 szA_,szB_;
+vec3 imgAt(vec2 uv){
+ vec3 c=texture2D(uTex,fitUV(uv,szA_)).rgb;
+ if(uBlend>.001)c=mix(c,texture2D(uTexB,fitUV(uv,szB_)).rgb,uBlend);
+ return c;}
+/* soft shoulder for the source/feedback buffer: identity below 0.85, asymptote 1.20.
+   Stops additive feedback (and neon/rainbow on near-white images) running away. */
+vec3 softSrc(vec3 c){vec3 o=max(c-.85,0.);return c-o*o/(o+.35);}
+/* Gaussian splat field: two parallax layers of anisotropic splats, one per
+   jittered cell (3x3 neighbourhood). Each splat is a rotated elliptical
+   gaussian with hash colour/elongation pulsing with the lows. */
+vec3 splatCol(vec2 p){
+ vec3 col=vec3(0.);
+ for(int layer=0;layer<2;layer++){
+  float lf=float(layer);
+  float sc=layer==0?2.1:3.6;
+  vec2 q=p*sc*uTiles+vec2(uTime*(.03+.025*lf)+lf*7.31,-uTime*.021+lf*3.17);
+  q+=vec2(sin(q.y*.7+uTime*.2),cos(q.x*.6-uTime*.17))*uMorph*.30;
+  vec2 ip=floor(q),fp=fract(q);
+  for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
+   vec2 g=vec2(float(i),float(j));vec2 cell=ip+g;
+   float h1=hash21(cell+lf*31.7),h2=hash21(cell+lf*57.3+9.1),h3=hash21(cell+lf*13.7+4.2);
+   vec2 ctr=vec2(.25+.5*h1,.25+.5*h2)+.13*vec2(sin(uTime*(.3+h3*.4)+h1*6.28),cos(uTime*(.25+h2*.4)+h2*6.28))*(0.4+uMorph);
+   vec2 d=fp-ctr;
+   float ang=h3*3.14159+uTime*.05*(h1-.5);
+   vec2 rd=rot2(ang)*d; rd.y*=mix(1.,3.,h2)*(1.7+.3*lf);
+   float gauss=exp(-dot(rd,rd)*(5.5+uLowPulse*uReact*2.5));
+   vec3 scol=palette(h1*.7+h2*.3-uTime*.01+lf*.35);
+   float amp2=mix(.30,1.05,h3)*(layer==0?.5:.95);
+   col+=scol*gauss*amp2*.34+scol*gauss*gauss*amp2*.30; /* soft halo + bright core */
+  }
+ }
+ return col*1.05+vec3(.008,.0,.02);}
+vec3 gyroidCol(vec2 p){
+ float asp=uRes.x/max(uRes.y,1.);
+ vec3 ro=vec3(0.,0.,-3.2);
+ vec3 rd=normalize(vec3(p*vec2(asp,1.)*1.35,1.));
+ rd.xy=rot2(uTime*.12)*rd.xy; vec2 rdxz=rot2(uTime*.07+1.3)*rd.xz; rd.x=rdxz.x; rd.z=rdxz.y;
+ float z=0.,glowV=0.;vec3 col=vec3(0.);
+ for(int i=0;i<64;i++){
+  if(i>=uSteps)break;
+  vec3 pos=ro+rd*z;
+  pos.xy+=uTurb*.10*vec2(sin(pos.z*.6+uTime*.25),cos(pos.z*.5-uTime*.2));
+  pos.z+=uTime*.30*(0.7+uBass*uReact*1.6);
+  vec3 q=pos*3.1;   /* unbounded gyroid field — no mod() seams */
+  q.xy=rot2(uTime*.06)*q.xy;
+  float g=sin(q.x)*cos(q.y)+sin(q.y)*cos(q.z)+sin(q.z)*cos(q.x);
+  float shell=pow(smoothstep(.45,0.,abs(g)),2.0);   /* thin glowing surface, dark elsewhere */
+  col*=0.99;
+  col+=palette(z*.09+g*.14+float(i)*.008)*shell*.07;
+  glowV+=shell*.02;
+  z+=max(abs(g)*.13,.02);
+  if(z>7.)break;}
+ return col*(1.6+uFlux*uReact*1.2+uFluxKick*.8)+vec3(.012,.0,.03)+palette(glowV*4.)*glowV*.25;}
+void main(){
+ szA_=uSzA; szB_=uSzB;
+ float asp=uRes.x/max(uRes.y,1.);
+ vec2 p=(vUv-.5)*vec2(asp,1.);
+ /* audio + beat kicks (Loka "drift/spectral" idea, made quantitative) */
+ p+=uShake*(.02+uLowPulse*uReact*.9+uFlux*uReact*.35)*.035*vec2(sin(uTime*47.),cos(uTime*39.)); /* lows shake, beat kicks */
+ p*=1.+uLens*dot(p,p);
+ p.x+=uShear*p.y; /* shear/skew the whole polar frame before folding */
+ p-=(uMouse-.5)*vec2(asp,-1.)*.18;
+ p+=uDrift*.28*vec2(sin(uTime*.11),cos(uTime*.09)); /* slow Lissajous pan of the centre */
+ p/=max(uZoom,.05); /* base zoom: >1 zooms in */
+ p/=((1.+uTunnel*.12*sin(uTime*.7))*(1.+uBreathe*.55*sin(uTime*1.3+uBass*5.)))*(1.+uBass*uReact*.55+uFlux*uReact*.35+uFluxKick*.45);
+ float r0=max(length(p),1e-4);
+ /* spectral shaping: low bins push radially, mid bins by angle (petals);
+    sub-bass sends travelling waves outward. All zero when no spectrum. */
+ float specR=texture2D(uSpectrum,vec2(clamp(log(max(r0*24.,1.))/6.68,0.,1.),.5)).r;
+ float angN=atan(p.y,p.x)/6.28318+.5;
+ float specA=texture2D(uSpectrum,vec2(mix(.10,.65,angN),.5)).r;
+ p*=1.+(specR-.35)*.38*uReact*(0.7+uFluxLow*.6)+(specA-.35)*.24*uReact*(0.7+uFluxMid*.6); /* per-band flux gates radial vs angular push */
+ p+=(p/r0)*sin(r0*22.-uWavePhase*4.)*.05*uLowPulse*uReact;
+ float r=pow(r0,1./(1.+uTunnel*.35));
+ float a=atan(p.y,p.x)+uSpiral*r*(1.+uMid*uReact*1.8)+uTime*uRot+uSwirl*.5/(r+.25)+uBend*.6*sin(r*5.+uTime*.3)*(1.+uMid*uReact*2.);
+ float ap=abs(mod(a,6.28318)-3.14159)/3.14159;
+ if(uFaces>1.5){float s=6.28318/floor(uFaces+.5);a=abs(mod(a,s)-s*.5);}
+ vec2 kp=rot2(uTime*uSpin+uFlux*uReact*uSpin*1.1+uFluxKick*uSpin*.8)*(r*vec2(cos(a),sin(a)));
+ vec2 kuv=mix(vec2(kp.x/asp,kp.y)+.5,vec2(ap,r*1.2),uPolar);
+ vec3 col;
+ if(uMode==0){
+   vec2 uv=(kuv-.5)*uTiles+.5;
+   uv+=uMorph*.035*vec2(sin(uv.y*12.+uTime*2.),cos(uv.x*10.-uTime*1.7))*(1.+uHigh*uReact*2.);
+   uv.x+=uRipple*.015*sin(uv.y*20.+uTime*2.);
+   uv+=uTurb*.05*vec2(sin(uv.y*7.+uTime*.9+sin(uv.x*5.+uTime*.7)*2.),cos(uv.x*6.-uTime*1.1+sin(uv.y*4.-uTime*.5)*2.));
+   float gh=hash21(vec2(floor(uv.y*24.),floor(uTime*9.)));
+   uv.x+=uGlitch*step(.8,gh)*(gh-.9)*.4*(1.+uFlux*uReact*4.+uHatGlitch*5.+uHighPulse*3.); /* hat sequencer + air-band pulse kick glitch */
+   /* flow-melt: advect the media sampling coordinate along a curl field so
+      video/images visibly liquefy and stream downhill (compounds via feedback) */
+   if(uFlow>.001){vec2 fp=uv*3.1*uTiles+vec2(uTime*.05,-uTime*.037);
+    uv+=curlField(fp)*uFlow*.045*(0.6+0.6*uMorph+uLowPulse*.7+uFluxLow*.8);}
+   col=imgAt(uv);
+   /* echo ghost: previous composited frame, radially offset — temporal double-exposure over the media */
+   if(uGhost>.001){vec2 guv=clamp(.5+(vUv-.5)*(1.+uGhost*.14)+vec2(uv.x-.5,uv.y-.5)*uGhost*.05,0.,1.);
+    col=mix(col,texture2D(uPrev,guv).rgb*vec3(1.02,.98,1.08),uGhost*.55);}
+   /* generator pigment: multiply-blend a cheap warped-FBM field into the media so it becomes living pigment */
+   if(uGenMix>.001){vec2 gp=kp*2.2*uTiles+vec2(uTime*.04,-uTime*.03);
+    vec2 gq=vec2(fbm(gp),fbm(gp+vec2(5.2,1.3)));
+    float gf=fbm(gp+uTurb*2.5*gq);
+    vec3 gcol=palette(gf*1.2+length(gq)*.55+length(kp)*.25-uTime*.008)*(.35+.85*gf);
+    col=mix(col,col*gcol*2.3+gcol*.06,uGenMix*.85);}
+   if(uNeon>0.){
+     float d=2./max(uRes.y,1.);vec3 w=vec3(.299,.587,.114);
+     float gx=dot(imgAt(uv+vec2(d,0.))-imgAt(uv-vec2(d,0.)),w),gy=dot(imgAt(uv+vec2(0.,d))-imgAt(uv-vec2(0.,d)),w);
+     col+=uNeon*smoothstep(.03,.4,length(vec2(gx,gy))*4.)*(.4+palette(r*.8+uTime*.03))*.9;}
+   /* exposure-normalise by the image's measured mean luminance: bright images
+      are pulled down, dark images lifted — patterns survive either way. */
+   col*=mix(1.7,.58,smoothstep(.12,.85,uImgLum));
+ }else if(uMode==1){ /* plasma: iq domain-warped FBM */
+   vec2 pp=kp*2.3*uTiles+vec2(uTime*.045,-uTime*.03);
+   pp+=uMorph*.25*vec2(sin(pp.y*1.7+uTime*.6),cos(pp.x*1.5-uTime*.5));
+   vec2 q=vec2(fbm(pp),fbm(pp+vec2(5.2,1.3)));
+   vec2 rr=vec2(fbm(pp+uTurb*3.2*q+vec2(1.7,9.2)+.16*uTime),fbm(pp+uTurb*3.2*q+vec2(8.3,2.8)-.12*uTime));
+   float f=fbm(pp+uTurb*4.*rr);
+   float ridge=1.-abs(fbm(pp+uTurb*2.*rr)*2.-1.); /* Polar slider blends in ridged/marble FBM */
+   f=mix(f,ridge,uPolar*.75);
+   col=palette(f*1.1+length(q)*.7+length(rr)*.3+uTime*.015);
+   col*=.45+.9*f;
+   col+=vec3(length(q))*uRainbow*.35;
+ }else if(uMode==2){ /* tunnel: 1/r depth turns rings into infinity */
+   float depth=.38/max(r0,.015)+uTime*(.55+uBass*uReact*1.8);
+   float ang=atan(p.y,p.x);
+   vec2 tp=vec2(ang*2.2,depth*.9);
+   tp+=vec2(fbm(tp*.7+uTime*.05),0.)*uTurb*2.;
+   float n=fbm(vec2(depth*.55,ang*1.8)+vec2(0.,-uTime*.25));
+   float rings=.5+.5*sin(depth*13.-uTime*(2.+uBass*uReact*3.)+n*7.);
+   float ribs=.5+.5*sin(ang*max(uFaces,2.)+uSpiral*depth*.4);
+   col=palette(depth*.055+n*.55+uTime*.01);
+   col*=.28+rings*.85*(.45+.55*ribs);
+   col+=smoothstep(.85,1.,rings)*uNeon*.5*palette(n);
+   col*=.55+.45*smoothstep(0.,.5,r0); /* centre fade: no blown-out vanishing point */
+ }else if(uMode==3){
+   col=gyroidCol(p*(1.+uTiles*.25));
+ }else if(uMode==6){ /* gaussian splats */
+   col=splatCol(kp);
+ }else if(uMode==7){ /* Flowfield: a tracer rides the perpendicular-gradient
+   (curl) field of a cheap 2-octave noise; colour comes from where the path
+   travelled and how much field it accumulated — ink streams, not blobs. */
+   vec2 fp=kp*1.9*uTiles+vec2(uTime*.03,-uTime*.021);
+   vec2 pos=fp;
+   float dens=0., spd=0.;
+   int fsteps=int(clamp(float(uSteps)*.8,12.,40.));
+   for(int fi=0;fi<40;fi++){
+    if(fi>=fsteps)break;
+    vec2 vel=curlField(pos*1.35+vec2(uTime*.05,-uTime*.04))*(1.6+uMorph*1.6+uMidPulse*.9);
+    pos+=vel*.14;
+    float v=n2(pos*2.1-uTime*.04);
+    dens+=v*exp(-float(fi)*.07);
+    spd+=length(vel)*.02;
+   }
+   float dn=dens/max(float(fsteps)*.32,1.);
+   col=palette(dn*.85+spd*.5-length(pos-fp)*.12-uTime*.01);
+   col*=.22+.95*clamp(dn,0.,1.2);
+   col+=smoothstep(.75,1.05,dn)*uNeon*.9*palette(dn+.4); /* dense stream cores glow */
+   col+=vec3(.5+.5*n2(fp*3.-uTime*.06))*uRainbow*.18;
+  }else if(uMode==8){ /* interference: six travelling wave sources */
+   vec2 wp=kp*2.2*uTiles;float v=0.;
+   for(int i=0;i<6;i++){float fi=float(i);
+    vec2 src=.75*vec2(sin(uTime*.23+fi*2.1),cos(uTime*.19+fi*1.7))*(.55+.3*sin(uTime*.1+fi));
+    float d=length(wp-src);
+    v+=sin(d*(9.+uRipple*5.)-uTime*(1.6+.4*fi)-fi*1.3-uWavePhase*(.4+uLowPulse))*.5/(1.+d*.4);}
+   v/=3.;
+   col=palette(v*.5+length(wp)*.3+.4-uTime*.012);
+   col*=.68+.72*v;
+   col+=smoothstep(.72,.98,v)*uNeon*1.1*palette(v*.2+.4);
+   col*=exp(-length(wp)*.20)*1.12; /* shore decay: waves settle at the edges */
+ }else if(uMode==9){ /* contour: topographic isolines over warped fbm */
+   vec2 pp=kp*2.0*uTiles+vec2(uTime*.04,-uTime*.025);
+   vec2 q=vec2(fbm(pp),fbm(pp+vec2(5.2,1.3)));
+   vec2 rr=vec2(fbm(pp+uTurb*3.2*q+vec2(1.7,9.2)+.16*uTime),fbm(pp+uTurb*3.2*q+vec2(8.3,2.8)-.12*uTime));
+   float f=fbm(pp+uTurb*4.*rr);
+   float contour=f*16.*uTiles-uTime*.25;
+   float fr=fract(contour);float dl=min(fr,1.-fr);
+   float line=smoothstep(.10,.0,dl);
+   col=palette(f*1.3+length(q)*.5-uTime*.01);
+   col*=(.34+.66*f)*(.82+.38*clamp(length(rr),0.,1.)); /* slope shading from warp magnitude */
+   col+=line*uNeon*1.15*palette(f+.3);
+ }else if(uMode==4){ /* mandala */
+   float mp_r=r*3.2*uTiles;
+   vec2 mp=vec2(a*2.4+uSpiral*2./(r+.25),mp_r-uTime*.5);
+   float n=fbm(mp*1.3+vec2(uTime*.08,0.));
+   float rings=.5+.5*sin(mp_r*9.-a*max(uFaces,2.)+uTime*1.5+n*8.);
+   float petal=.5+.5*sin(a*max(uFaces,2.)*2.+r*6.-uTime);
+   col=palette(r*.75+n*.6-uTime*.02);
+   col*=.30+rings*.75*(.4+.6*petal);
+   col+=smoothstep(.92,1.,rings)*uNeon*.8*palette(n+.3);
+ }else if(uMode==10){ /* Spectrum: circular log-spectrum bars + waveform ring inside.
+   bin index by angle (folded by Faces for symmetry), bar length = magnitude,
+   colour tracks tonal mids; centre breathes with the lows. */
+   float ang=atan(p.y,p.x);
+   float angN=ang/6.28318+.5;
+   float seg=uFaces>1.5?6.28318/floor(uFaces+.5):6.28318;
+   float fang=abs(mod(ang+uTime*.05,seg)-seg*.5)/seg;
+   float binF=uFaces>1.5?fang:angN;
+   float spec=texture2D(uSpectrum,vec2(binF,.5)).r;
+   float wav=texture2D(uWaveTex,vec2(angN,.5)).r-.5;
+   float rr=length(p);
+   float inner=.20*max(uTiles,.3);
+   float barLen=.12+spec*.85*(.75+uBass*uReact*.5);
+   float bar=smoothstep(inner-.012,inner+.012,rr)*(1.-smoothstep(inner+barLen-.02,inner+barLen+.02,rr));
+   float waveR=max(inner-.07+wav*.20*(.5+uMid*uReact),.01);
+   float waveLine=smoothstep(.022,.0,abs(rr-waveR));
+   vec3 scol=palette(binF*1.15+(uTone-.5)*.6-uTime*.015);
+   float grid=smoothstep(.46,.5,abs(fract(rr*6.)-.5))*.05+smoothstep(.46,.5,abs(fract(angN*36.)-.5))*.035;
+   col=vec3(.014,.010,.030)+grid*palette(binF+.2);
+   col+=scol*(.30+spec*1.6)*(.65+.7*smoothstep(inner,inner+barLen,rr))*bar;
+   col+=palette(binF*1.15+.5)*waveLine*(.35+uHigh*uReact*.9);
+   col+=scol*spec*.16*smoothstep(inner,.0,rr)*(0.7+uLowPulse*uReact);
+ }else if(uMode==11){ /* Nebula: ridged multifractal clouds + sparse twinkling stars */
+   vec2 np=kp*1.7*uTiles+vec2(uTime*.025,-uTime*.018);
+   np+=uMorph*.3*vec2(sin(np.y*1.4+uTime*.5),cos(np.x*1.2-uTime*.4));
+   float f=0.,amp=.55,fr=1.;
+   for(int oi=0;oi<5;oi++){if(oi>=uOctaves)break;
+    float rn=1.-abs(vnoise(np*fr)*2.-1.); /* ridge */
+    f+=amp*rn*rn; np=mat2(1.6,1.2,-1.2,1.6)*np*1.03+vec2(uTurb*.4); fr*=2.02; amp*=.5;}
+   f/=1.1;
+   vec2 sp=kp*7.*uTiles+vec2(uTime*.015,0.);
+   vec2 sip=floor(sp),sfp=fract(sp);
+   float sh=hash21(sip);
+   vec2 so=.2+.6*vec2(hash21(sip+3.7),hash21(sip+9.2));
+   float sd=length(sfp-so);
+   float star=smoothstep(.10,.0,sd)*step(.93,sh)*(0.55+0.45*sin(uTime*(2.+sh*4.)+sh*40.))*(0.7+uHighPulse*1.5+uFluxHigh*.8);
+   col=palette(f*1.15+.35-uTime*.006);
+   col*=.16+.95*f;
+   col+=palette(f+.55)*smoothstep(.55,.95,f)*uNeon*.8; /* bright ridge filaments */
+   col+=vec3(.85,.9,1.)*star*1.6+col*star*.6;
+  }else if(uMode==12){ /* Truchet: Smith arc tiles that flip in waves (bass pushes the flip phase) */
+   vec2 gp=kp*3.4*uTiles+vec2(uTime*.03,-uTime*.022);
+   gp+=curlField(gp*.7)*uFlow*.18;
+   vec2 ip=floor(gp),fp=fract(gp);
+   float h=hash21(ip),h2=hash21(ip+17.31);
+   float flipPhase=fract(h*3.7+uTime*(.06+uBass*uReact*.25+uFluxLow*.2)*(0.5+h2));
+   float rotQ=(h>.5?1.:0.)+step(.82,flipPhase)*1.; /* quarter-turn flip on a travelling front */
+   vec2 tp=rot2(rotQ*1.5708)*(fp-.5)+.5;
+   float d1=abs(length(tp-vec2(0.,0.))-.5);
+   float d2=abs(length(tp-vec2(1.,1.))-.5);
+   float arc=smoothstep(.16,.05,min(d1,d2));
+   float dotC=smoothstep(.16,.05,length(fp-.5));
+   vec3 tileCol=palette(h*.9+length(kp)*.25-uTime*.008+uTone*.25*uReact);
+   vec3 bg=palette(h*.9+.5-uTime*.008)*.30;
+   col=mix(bg,tileCol*(0.55+0.8*arc),arc);
+   col+=tileCol*dotC*(.4+.6*uHighPulse+.4*uNeon);
+   col+=smoothstep(.9,1.,arc)*uNeon*.5*palette(h+.3);
+   col*=.75+.45*arc;
+  }else{ /* cellular Voronoi */
+   vec2 vp=kp*5.4*uTiles+vec2(sin(uTime*.25),cos(uTime*.19))*.4*uMorph;
+   float edge; vec3 v=voro(vp,edge);
+   float fbmV=fbm(vp*.8+uTime*.05);
+   col=palette(v.y*.9+v.x*.35+fbmV*.4-uTime*.01);
+   col*=.45+.55*(1.-v.x*.5);
+   {float e2;vec3 v2=voro(vp*2.3+7.7,e2);col+=palette(v2.y)*smoothstep(.14,.0,e2)*uNeon*.35;} /* fine second Voronoi octave */
+   col=mix(col,col*1.9,smoothstep(.16,.0,edge)*uNeon);            // glowing cell walls
+   col+=smoothstep(.06,.0,v.x)*vec3(1.)*uNeon*.4;                  // bright nuclei
+ }
+ col=mix(col,col*palette(r*.7+uTime*.02)*1.55,uRainbow*.5);
+ col=softSrc(max(col,0.));
+ /* MilkDrop-style feedback: warp+fade the previous frame, add the new one (soft-clipped, never bleaches) */
+ if(uFeedback>.001){
+   vec2 c=vUv-.5;
+   vec2 fb=rot2(uFbSpin*.02+uFlux*uReact*.004+uFluxMid*uReact*.003)*(c/(1.+uFbZoom*.035+uBass*uReact*.02*uFbZoom))+.5;
+   /* datamosh: tear the previous frame into time-quantised blocks and shove them
+      sideways — strongest on flux/air transients, so music literally rips the trails */
+   if(uMosh>.001){
+    vec2 cell=floor(fb*vec2(22.,13.));
+    float mh=hash21(cell+floor(uTime*11.)*7.77);
+    float gate=step(.84,mh)*(0.35+uFluxHigh*.8+uHighPulse*.9+uFlux*.4);
+    fb+=vec2((mh-.5)*.30,(hash21(cell+4.4+floor(uTime*11.))-.5)*.10)*uMosh*gate;}
+   float inside=step(0.,fb.x)*step(fb.x,1.)*step(0.,fb.y)*step(fb.y,1.);
+   vec2 px=1.5/uRes;
+   vec3 prev=hueRot((texture2D(uPrev,fb).rgb+texture2D(uPrev,fb+vec2(px.x,0.)).rgb+texture2D(uPrev,fb-vec2(px.x,0.)).rgb)/3.,uFbHue*.015)*uFbDecay*inside*(1.-uFbClear); /* 3-tap: trails shimmer less; fbClear fades ghosts after switches/scene-cuts */
+   col=mix(col,softSrc(max(col+prev,0.)),uFeedback);}
+ gl_FragColor=vec4(col,1.);}
+`;
+const POST_FRAG=COMMON+/* glsl */`
+uniform sampler2D uTex;
+uniform vec2 uRes;
+uniform float uTime,uHue,uHueSpeed,uSat,uContrast,uGradMap,uPosterize,uInvert,uSolarize,uGlow,uChroma,uZoomBlur,uMosaic,uScan,uGrain,uVignette,uBass,uHigh,uFlux,uReact;
+uniform float uTone,uCentroid,uHatChroma,uHatPulse,uHatGrain,uLowPulse;
+uniform float uPostNeon,uSmear,uSort,uHighPulse,uFlat;
+varying vec2 vUv;
+vec3 palPost(float t){return .5+.5*cos(6.28318*(t+vec3(0.,.33,.67)));}
+vec3 guardCol(vec3 c){
+ /* final anti-extreme guard: tanh shoulder above .84 (asymptote .955, never pure white),
+    exponentially-decaying lift at the bottom (never pure black). Identity through the mid-tones. */
+ c=max(c,0.); /* negatives (hue overshoot) join the lift instead of clamping to pure 0 */
+ vec3 d=max(c-.84,0.);float r=.115; /* asymptote .955: bright areas stay visibly below pure white */
+ c=mix(c,.84+r*tanh(d/r),step(.84,c));
+ c+=.035*exp(-max(c,0.)*7.);
+ return clamp(c,0.,.99);}
+void main(){
+ vec2 uv=vUv;
+ if(uMosaic>0.){vec2 g=vec2(mix(320.,12.,uMosaic)*uRes.x/max(uRes.y,1.),mix(320.,12.,uMosaic));uv=(floor(uv*g)+.5)/g;}
+ vec2 c=uv-.5;
+ /* pixel-sort streaks (brightness shear): bright rows drag the sampling window sideways */
+ if(uSort>.001){float sl=dot(texture2D(uTex,uv).rgb,vec3(.299,.587,.114));
+  uv.x+=(sl-.55)*uSort*.22*(0.7+uFlux*.6); uv=clamp(uv,0.,1.);}
+ vec2 dv=c*(uChroma*.012+uHigh*uReact*.018+uHatChroma*.05+uHighPulse*.02); /* hat sequencer + air pulse: chroma kicks */
+ vec3 col;
+ col.r=texture2D(uTex,uv+dv).r; col.g=texture2D(uTex,uv).g; col.b=texture2D(uTex,uv-dv).b;
+ if(uSmear>.001){ /* radial directional smear: 5 taps stretched outward (distinct from zoom-blur's centred average) */
+  vec2 dir=normalize(c+vec2(1e-4)); vec3 acc=col;
+  for(int i=1;i<5;i++)acc+=texture2D(uTex,uv-dir*uSmear*.03*float(i)).rgb;
+  col=mix(col,acc/5.,uSmear*.85);}
+ if(uPostNeon>.001){ /* post Sobel edge-glow: works on EVERY source, not just image/cellular */
+  float d=1.5/max(uRes.y,1.); vec3 w=vec3(.299,.587,.114);
+  float gx=dot(texture2D(uTex,vUv+vec2(d,0.)).rgb-texture2D(uTex,vUv-vec2(d,0.)).rgb,w);
+  float gy=dot(texture2D(uTex,vUv+vec2(0.,d)).rgb-texture2D(uTex,vUv-vec2(0.,d)).rgb,w);
+  float edge=length(vec2(gx,gy));
+  col+=uPostNeon*smoothstep(.05,.5,edge*3.)*(.35+palPost(dot(col,w)*1.2+uTime*.02))*(0.8+uFlat*.5);}
+ if(uZoomBlur>0.){vec3 acc=col;for(int i=1;i<5;i++)acc+=texture2D(uTex,.5+(uv-.5)*(1.-uZoomBlur*.035*float(i))).rgb;col=acc/5.;}
+ if(uGlow>0.){ /* cheap 8-tap radial glow — the Eco/Balanced substitute for UnrealBloomPass */
+   vec3 blur=vec3(0.);float rad=uGlow*.012+.004;
+   for(int i=0;i<8;i++){float a=float(i)*.785398;blur+=texture2D(uTex,uv+rad*vec2(cos(a),sin(a))).rgb;}
+   blur/=8.;col+=max(blur-.45,0.)*uGlow*1.05;}
+ float l=dot(col,vec3(.299,.587,.114));
+ if(uGradMap>0.)col=mix(col,palPost(l*1.2+uTime*.05),uGradMap);
+ col=hueRot(col,uHue+uTime*uHueSpeed*.08+(uTone-.5)*.9*uReact); /* tonal mids steer colour hard */
+ col=mix(vec3(l),col,uSat*(1.+(uCentroid-.5)*.8)); col=(col-.5)*uContrast+.5; /* spectral centroid steers saturation */
+ if(uPosterize>0.){float n=mix(24.,3.,uPosterize);col=floor(col*n+.5)/n;}
+ col=mix(col,1.-col,uInvert);
+ if(uSolarize>0.)col=mix(col,mix(col,1.-col,step(.5,col)),uSolarize);
+ col*=1.+uFlux*uReact*.4+uBass*uReact*.18+uLowPulse*uReact*.28+uHatPulse*.45; /* flux + sub pulse + hat pulse */
+ float asp=uRes.x/max(uRes.y,1.);
+ col*=1.-uVignette*smoothstep(.45,1.15,length(c*vec2(asp,1.)));
+ col*=1.-uScan*.4*(.5+.5*sin(vUv.y*uRes.y*1.5708));
+ col+=(hash21(vUv*uRes*.5+fract(uTime))-.5)*min(uGrain,.5)*.38*(.5+uHigh*uReact*1.1+uHatGrain*.8); /* capped: static can never bury the picture */
+ gl_FragColor=vec4(guardCol(col),1.);}
+`;
+const VERT=/* glsl */`varying vec2 vUv;void main(){vUv=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}`;
+
+/* ================= Three.js setup ================= */
+let renderer,srcScene,postScene,srcMat,postMat,rtA,rtB,rtRead,rtWrite,camera;
+const demoTex=(()=>{const c=document.createElement("canvas");c.width=c.height=512;const x=c.getContext("2d");
+ x.fillStyle="#0a0b18";x.fillRect(0,0,512,512);
+ [[120,140,200,"#00e7ff"],[390,120,170,"#ff4fa3"],[260,380,220,"#ffc23c"],[430,400,150,"#7a5cff"],[70,420,140,"#47ff99"]].forEach(([a,b,r,col])=>{const g=x.createRadialGradient(a,b,0,a,b,r);g.addColorStop(0,col);g.addColorStop(1,"transparent");x.fillStyle=g;x.fillRect(0,0,512,512)});
+ x.lineWidth=6;x.strokeStyle="rgba(255,255,255,.75)";for(let i=1;i<6;i++){x.beginPath();x.arc(256,256,i*42,0,7);x.stroke()}
+ x.beginPath();x.moveTo(0,0);x.lineTo(512,512);x.moveTo(512,0);x.lineTo(0,512);x.stroke();
+ const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.NoColorSpace;return t;})();
+/* 32-bin log spectrum (20 Hz–16 kHz) streamed to the shader as a tiny texture */
+const specData=new Uint8Array(32*4);
+const specTex=new THREE.DataTexture(specData,32,1,THREE.RGBAFormat);
+specTex.minFilter=THREE.LinearFilter;specTex.magFilter=THREE.LinearFilter;specTex.wrapS=THREE.ClampToEdgeWrapping;
+function pushSpectrum(){for(let i=0;i<32;i++){const v=Math.round(Math.min(1,Math.max(0,Snd.spec[i]))*255);specData[i*4]=v;specData[i*4+1]=v;specData[i*4+2]=v;specData[i*4+3]=255}specTex.needsUpdate=true}
+/* 128-sample waveform ring texture for the Spectrum source */
+const waveData=new Uint8Array(128*4);
+const waveTex=new THREE.DataTexture(waveData,128,1,THREE.RGBAFormat);
+waveTex.minFilter=THREE.LinearFilter;waveTex.magFilter=THREE.LinearFilter;waveTex.wrapS=THREE.ClampToEdgeWrapping;
+for(let i=0;i<128;i++){waveData[i*4]=waveData[i*4+1]=waveData[i*4+2]=128;waveData[i*4+3]=255}
+function pushWave(){waveTex.needsUpdate=true}
+/* mean luminance of an image/video/canvas, for exposure-normalising bright/dark sources */
+function meanLum(img){try{const c=document.createElement("canvas");c.width=c.height=32;const x=c.getContext("2d",{willReadFrequently:true});
+ x.drawImage(img,0,0,32,32);const d=x.getImageData(0,0,32,32).data;let s=0;
+ for(let i=0;i<d.length;i+=4)s+=(.299*d[i]+.587*d[i+1]+.114*d[i+2])/255;return s/(32*32)}catch{return .5}}
+const demoLum=meanLum(demoTex.image);
+/* (Mandelbrot mode removed in V6 — its slot is now the Flowfield generator.) */
+function initThree(){
+ renderer=new THREE.WebGLRenderer({canvas:$("gl"),antialias:false,depth:false,stencil:false,powerPreference:"high-performance"});
+ /* NOTE: outputColorSpace left at default — custom ShaderMaterials bypass tone-mapping/colour-space chunks anyway. */
+ camera=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
+ const geo=new THREE.PlaneGeometry(2,2);
+ const U=(o)=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,{value:v}]));
+ srcMat=new THREE.ShaderMaterial({vertexShader:VERT,fragmentShader:SRC_FRAG,depthTest:false,depthWrite:false,
+  uniforms:U({uTex:demoTex,uTexB:demoTex,uPrev:null,uRes:new THREE.Vector2(2,2),uMouse:new THREE.Vector2(.5,.5),uSzA:new THREE.Vector2(512,512),uSzB:new THREE.Vector2(512,512),
+   uTime:0,uBlend:0,uFit:0,uMode:1,uPalette:0,uOctaves:4,uSteps:40,uBass:0,uMid:0,uHigh:0,uFlux:0,uReact:1,
+   uFaces:8,uRot:.08,uSpin:0,uBend:0,uSwirl:.4,uSpiral:1.2,uTiles:1,uPolar:0,uTunnel:.6,uBreathe:.3,uMorph:.8,uRipple:.4,uTurb:.8,uLens:0,uShake:0,uGlitch:0,
+   uRainbow:.3,uNeon:.3,uFeedback:.55,uFbZoom:.3,uFbSpin:.2,uFbHue:.2,uFbDecay:.96,
+   uZoom:1,uShear:0,uDrift:0,uFlow:0,uMosh:0,uGhost:0,uGenMix:0,uFbClear:0,
+   uFluxLow:0,uFluxMid:0,uFluxHigh:0,uMidPulse:0,uHighPulse:0,uFlat:.3,uCrest:.5,
+   uSpectrum:specTex,uLowPulse:0,uWavePhase:0,uHatGlitch:0,uImgLum:demoLum,uFluxKick:0,uWaveTex:waveTex,uTone:.5})});
+ postMat=new THREE.ShaderMaterial({vertexShader:VERT,fragmentShader:POST_FRAG,depthTest:false,depthWrite:false,
+  uniforms:U({uTex:null,uRes:new THREE.Vector2(2,2),uTime:0,uHue:0,uHueSpeed:.05,uSat:1.1,uContrast:1.05,uGradMap:0,uPosterize:0,uInvert:0,uSolarize:0,
+   uGlow:.4,uChroma:.3,uZoomBlur:0,uMosaic:0,uScan:0,uGrain:.08,uVignette:.3,uBass:0,uHigh:0,uFlux:0,uReact:1,
+   uPostNeon:0,uSmear:0,uSort:0,uHighPulse:0,uFlat:.3,
+   uTone:.5,uCentroid:.5,uHatChroma:0,uHatPulse:0,uHatGrain:0,uLowPulse:0})});
+ srcScene=new THREE.Scene(); srcScene.add(new THREE.Mesh(geo,srcMat));
+ postScene=new THREE.Scene(); postScene.add(new THREE.Mesh(geo.clone(),postMat));
+ const mkRT=()=>new THREE.WebGLRenderTarget(2,2,{type:THREE.HalfFloatType,minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,depthBuffer:false,stencilBuffer:false});
+ rtA=mkRT(); rtB=mkRT(); rtRead=rtA; rtWrite=rtB;
+}
+
+/* ================= Performance modes ================= */
+const QMODES={
+ eco:{scale:.5,fps:30,oct:3,steps:24,label:"Eco"},
+ balanced:{scale:Math.min(devicePixelRatio||1,1.5),fps:60,oct:4,steps:40,label:"Balanced"},
+ big:{scale:Math.min(devicePixelRatio||1,2),fps:120,oct:5,steps:64,label:"Big"}};
+let qMode="auto",effScale=QMODES.balanced.scale,fpsCap=60,autoScale=QMODES.balanced.scale,autoOct=4,autoSteps=40;
+function applyQuality(){
+ const sel=$("quality").value; qMode=sel;
+ if(sel==="eco"){effScale=.5;fpsCap=30;srcMat.uniforms.uOctaves.value=3;srcMat.uniforms.uSteps.value=24;}
+ else if(sel==="big"){effScale=QMODES.big.scale;fpsCap=120;srcMat.uniforms.uOctaves.value=5;srcMat.uniforms.uSteps.value=64;}
+ else if(sel==="balanced"){effScale=QMODES.balanced.scale;fpsCap=60;srcMat.uniforms.uOctaves.value=4;srcMat.uniforms.uSteps.value=40;}
+ else {effScale=autoScale;fpsCap=60;srcMat.uniforms.uOctaves.value=autoOct;srcMat.uniforms.uSteps.value=autoSteps;}
+ resize();
+}
+$("quality").onchange=applyQuality;
+function resize(){
+ if(!renderer)return;
+ const w=Math.max(2,Math.round(innerWidth*effScale)),h=Math.max(2,Math.round(innerHeight*effScale));
+ renderer.setPixelRatio(1); renderer.setSize(innerWidth,innerHeight,false);
+ /* render at effScale by sizing the drawing buffer to w×h (canvas CSS is 100%) */
+ renderer.setSize(w,h,false); $("gl").style.width="100%"; $("gl").style.height="100%";
+ rtA.setSize(w,h); rtB.setSize(w,h);
+ [srcMat,postMat].forEach(m=>m.uniforms.uRes.value.set(w,h));
+}
+addEventListener("resize",resize);
+
+/* ================= Image library (V4 heritage, Three textures) ================= */
+const Lib={items:[],texCache:new Map()};
+const texLoader=new THREE.TextureLoader();
+let shown=-1;
+const idb=(m,v)=>new Promise((ok,no)=>{const o=indexedDB.open("aether5",1);o.onupgradeneeded=()=>o.result.createObjectStore("s");o.onerror=()=>no(o.error);
+ o.onsuccess=()=>{const tx=o.result.transaction("s","readwrite"),st=tx.objectStore("s"),r=m==="get"?st.get("set"):m==="put"?st.put(v,"set"):st.delete("set");tx.oncomplete=()=>ok(r.result);tx.onerror=()=>no(tx.error)}});
+function progress(v,t){/* kept minimal vs V4 */ if(v<1)toast(t||"Loading…")}
+function renderThumbs(){const box=$("thumbs");box.textContent="";Lib.items.forEach((it,i)=>{const im=new Image();im.src=it.thumb;im.title=it.name;im.alt=it.name;
+ im.onclick=()=>go(i);box.append(im)});updateHint();markThumb()}
+function markThumb(){[...$("thumbs").children].forEach((c,j)=>c.classList.toggle("on",j===S.i))}
+let mediaKind="demo"; /* most recently loaded media source wins in Media mode: demo|image|video|cam */
+function setItems(arr){
+ Lib.texCache.forEach(t=>t.dispose()); Lib.texCache.clear();
+ Lib.items=arr.map(o=>({...o,w:0,h:0})); S.i=0;S.mode="hold";S.t=0;S.n=pick(0); renderThumbs();
+ if(arr.length){mediaKind="image";pulseClear()}
+ else if(mediaKind==="image")mediaKind="demo";
+}
+async function loadFiles(files){
+ const list=[...files].filter(f=>/^image\//.test(f.type)||/\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(f.name)).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
+ if(!list.length)return toast("No images found in that selection");
+ const cap=+$("cap").value,out=[];
+ for(let n=0;n<list.length;n++){
+  try{const bm=await createImageBitmap(list[n]),k=Math.min(1,cap/Math.max(bm.width,bm.height));
+   const w=Math.max(1,Math.round(bm.width*k)),h=Math.max(1,Math.round(bm.height*k));
+   const c=document.createElement("canvas");c.width=w;c.height=h;c.getContext("2d").drawImage(bm,0,0,w,h);
+   const blob=await new Promise(r=>c.toBlob(r,"image/webp",.92));
+   const t=document.createElement("canvas");t.width=t.height=72;const m=Math.min(bm.width,bm.height);
+   t.getContext("2d").drawImage(bm,(bm.width-m)/2,(bm.height-m)/2,m,m,0,0,72,72);bm.close();
+   if(blob)out.push({name:list[n].name,blob,thumb:t.toDataURL("image/jpeg",.7),url:URL.createObjectURL(blob)});
+  }catch{}
+ }
+ if(!out.length)return toast("None of those images could be decoded");
+ setItems(out); idb("put",out.map(({name,blob,thumb})=>({name,blob,thumb}))).catch(()=>toast("Loaded, but couldn't save images for next time"));
+ if(curMode!==0){setTarget({mode:0});toast("Images loaded — switched to Image mode")}
+}
+$("fi").onchange=e=>loadFiles(e.target.files); $("fo").onchange=e=>loadFiles(e.target.files);
+/* drag & drop routes by type: images -> image library, videos -> video playlist (mixed drops load both) */
+addEventListener("dragover",e=>e.preventDefault());
+addEventListener("drop",e=>{e.preventDefault();const fs=[...(e.dataTransfer.files||[])];if(!fs.length)return;
+ const isV=f=>/^video\//.test(f.type)||/\.(mp4|webm|mov|m4v|ogv|mkv)$/i.test(f.name);
+ const vids=fs.filter(isV),imgs=fs.filter(f=>!isV(f));
+ if(imgs.length)loadFiles(imgs);
+ if(vids.length)loadVideos(vids); /* video loaded last wins the Media slot */
+ if((imgs.length||vids.length)&&curMode!==0)setTarget({mode:0})});
+$("forget").onclick=async()=>{try{await idb("del")}catch{} Lib.items.forEach(i=>i.url&&URL.revokeObjectURL(i.url)); setItems([]); toast("Saved images cleared")};
+$("cap").onchange=()=>toast("Applies to the next images you load");
+$("fit").onchange=e=>S.fit=+e.target.value;
+function texFor(idx){
+ if(!Lib.items.length||idx<0)return null;
+ const it=Lib.items[idx];
+ if(Lib.texCache.has(idx))return Lib.texCache.get(idx);
+ let url=it.url; if(!url){url=URL.createObjectURL(it.blob);it.url=url;}
+ texLoader.load(url,t=>{
+   t.colorSpace=THREE.NoColorSpace; t.minFilter=THREE.LinearMipmapLinearFilter; t.magFilter=THREE.LinearFilter;
+   t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping; it.w=t.image.width; it.h=t.image.height; it.lum=meanLum(t.image);
+   Lib.texCache.set(idx,t);
+   /* memory guard: keep at most 6 GPU textures, evict oldest non-active */
+   while(Lib.texCache.size>6){const k=[...Lib.texCache.keys()].find(x=>x!==S.i&&x!==S.n); if(k===undefined)break; Lib.texCache.get(k).dispose(); Lib.texCache.delete(k);}
+ });
+ return null; /* texture arrives next frames; demo texture shows meanwhile */
+}
+let camTex=null,camStream=null,camLum=.5,camFrame=0;
+$("cam").onclick=async()=>{
+ try{camStream=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:1280},height:{ideal:720}},audio:false});
+  const v=document.createElement("video");v.srcObject=camStream;v.play();v.muted=true;
+  camTex=new THREE.VideoTexture(v);camTex.colorSpace=THREE.NoColorSpace;
+  mediaKind="cam";pulseClear();
+  setTarget({mode:0});toast("Webcam live — kaleidoscope it with Faces/Polar");
+ }catch{toast("Camera unavailable or blocked")}};
+$("camoff").onclick=()=>{if(camStream)camStream.getTracks().forEach(t=>t.stop());camStream=null;if(camTex){camTex.dispose();camTex=null}if(mediaKind==="cam")mediaKind=Vid.items.length?"video":(Lib.items.length?"image":"demo");toast("Camera off")};
+
+/* ================= Video playlist & transport =================
+   Video rides Media mode (0) through a THREE.VideoTexture, with its own
+   playlist + crossfade (like the image slideshow). Transport is deliberately
+   VJ-style: play/pause, frame-step, reverse (manual scrub — browsers won't
+   play negative rates), rate, scrub, 8fps "steppy" frame-hold, freeze.
+   Scene-cut detection samples a 32x32 signature every ~0.25s and pulses
+   fbClear so trails don't ghost across a cut. Creative pairing: VideoMelt
+   preset (genMix pigment + ghost echo + flow-melt + datamosh). */
+const Vid={items:[],i:0,n:0,mode:"hold",t:0,trans:1.6,playing:true,reverse:false,loop:true,rate:1,steppy:false,sig:null,sigT:0,cutCool:0,scrubbing:false,revAcc:0,statT:0};
+function vidEl(idx){
+ const it=Vid.items[idx];if(!it)return null;
+ if(!it.el){
+  const el=document.createElement("video");
+  el.muted=true;el.loop=Vid.loop;el.playsInline=true;el.preload="auto";
+  if(/^https?:/i.test(it.url))el.crossOrigin="anonymous"; /* needed or WebGL texture upload throws */
+  el.src=it.url;
+  el.addEventListener("loadedmetadata",()=>{
+   it.w=el.videoWidth;it.h=el.videoHeight;
+   try{el.currentTime=Math.min(.6,(el.duration||1)*.1)}catch{}
+  });
+  el.addEventListener("seeked",()=>{captureVidThumb(idx)},{once:true});
+  el.addEventListener("ended",()=>{if(!Vid.loop&&idx===Vid.i&&Vid.items.length>1)goVid((Vid.i+1)%Vid.items.length)});
+  el.addEventListener("error",()=>{if(!it._errShown){it._errShown=true;toast("Video failed to load (CORS/codec?): "+(it.name||""))}});
+  it.el=el;
+ }
+ if(!it.tex){it.tex=new THREE.VideoTexture(it.el);it.tex.colorSpace=THREE.NoColorSpace;
+  it.tex.minFilter=THREE.LinearFilter;it.tex.generateMipmaps=false;}
+ return it.el;
+}
+function captureVidThumb(idx){
+ const it=Vid.items[idx];if(!it||it.thumb||!it.el||!it.el.videoWidth)return;
+ try{const c=document.createElement("canvas");c.width=96;c.height=Math.max(54,Math.round(96*it.el.videoHeight/Math.max(1,it.el.videoWidth)));
+  c.getContext("2d").drawImage(it.el,0,0,c.width,c.height);it.thumb=c.toDataURL("image/jpeg",.65);renderVidThumbs()}catch{}
+}
+function vidApplyTransport(idx){
+ const it=Vid.items[idx];if(!it||!it.el)return;const el=it.el;
+ el.loop=Vid.loop;
+ if(Vid.reverse){el.pause();return} /* reverse is stepped manually in vidStep() */
+ el.playbackRate=Vid.rate;
+ const active=(idx===Vid.i||(Vid.mode==="trans"&&idx===Vid.n));
+ if(Vid.playing&&active)el.play().catch(()=>{});
+ else if(!active)el.pause();
+}
+function setVidItems(items){
+ Vid.items.forEach(it=>{try{it.el&&it.el.pause()}catch{} if(it.tex)it.tex.dispose(); if(it.url&&it.url.startsWith("blob:"))URL.revokeObjectURL(it.url)});
+ Vid.items=items.map(o=>({...o,el:null,tex:null,w:0,h:0,lum:.5,thumb:o.thumb||null}));
+ Vid.i=0;Vid.n=items.length>1?1:0;Vid.mode="hold";Vid.t=0;Vid.sig=null;
+ if(items.length){mediaKind="video";pulseClear();vidEl(0);if(items.length>1)vidEl(1);vidApplyTransport(0)}
+ renderVidThumbs();updateHint();
+}
+async function loadVideos(files){
+ const isV=f=>/^video\//.test(f.type)||/\.(mp4|webm|mov|m4v|ogv|mkv)$/i.test(f.name);
+ const list=[...files].filter(isV).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
+ if(!list.length)return toast("No videos found in that selection");
+ setVidItems(list.map(f=>({name:f.name,url:URL.createObjectURL(f)})));
+ if(curMode!==0)setTarget({mode:0});
+ toast("Video loaded — transport controls are in the Video section (V = play/pause)");
+}
+function loadVideoURL(url){
+ /* direct element src (not fetch-blob): streams progressively and range-seeks
+    for scrubbing, as long as the server sends CORS headers (crossOrigin set in vidEl). */
+ setVidItems([{name:url.split("/").pop().split("?")[0]||"remote video",url}]);
+ if(curMode!==0)setTarget({mode:0});
+ toast("Video loading from URL — if it stays black, the server is blocking CORS or the codec isn't supported");
+}
+function renderVidThumbs(){
+ const box=$("vthumbs");box.textContent="";
+ Vid.items.forEach((it,i)=>{
+  const b=document.createElement("button");b.title=it.name;b.className=i===Vid.i?"on":"";
+  if(it.thumb){const im=new Image();im.src=it.thumb;im.alt=it.name;b.append(im)}
+  const sp=document.createElement("span");sp.textContent=it.name;b.append(sp);
+  b.onclick=()=>goVid(i);box.append(b);
+ });
+}
+function markVidThumb(){[...$("vthumbs").children].forEach((c,j)=>c.classList.toggle("on",j===Vid.i))}
+function goVid(k){
+ if(Vid.items.length<2||k===Vid.i){Vid.mode="hold";Vid.t=0;return}
+ if(Vid.mode==="trans"){Vid.i=Vid.n;Vid.mode="hold"}
+ Vid.n=k;Vid.mode="trans";Vid.t=0;pulseClear();
+ vidEl(Vid.i);vidEl(Vid.n);vidApplyTransport(Vid.i);vidApplyTransport(Vid.n);
+}
+function vidFmt(t){if(!isFinite(t))return "--:--";const m=Math.floor(t/60),s=Math.floor(t%60);return m+":"+(s<10?"0":"")+s}
+let vidScrubSetter=null;
+const vidRateSetter=slider($("vrctl"),"Video rate",0.1,2.5,.05,1,v=>{Vid.rate=v;Vid.items.forEach((_,i)=>vidApplyTransport(i))});
+vidScrubSetter=slider($("vscrubctl"),"Video position (scrub)",0,1000,1,0,v=>{Vid.scrubbing=true;
+ const it=Vid.items[Vid.i];if(it&&it.el&&it.el.duration){try{it.el.currentTime=v/1000*it.el.duration}catch{}}});
+{const inp=$("vscrubctl").querySelector("input[type=range]");
+ if(inp){inp.addEventListener("pointerdown",()=>Vid.scrubbing=true);
+  addEventListener("pointerup",()=>{Vid.scrubbing=false});}}
+function vidSetPlaying(p){Vid.playing=p;$("vplay").textContent=p?"⏸ Pause video":"▶ Play video (V)";Vid.items.forEach((_,i)=>vidApplyTransport(i))}
+$("vplay").onclick=()=>vidSetPlaying(!Vid.playing);
+$("vfreeze").onclick=()=>{vidSetPlaying(false);pulseClear();toast("Frame frozen — raise Feedback/Flow and it will smear from this still")};
+function vidStepBy(frames){const it=Vid.items[Vid.i];if(!it||!it.el)return;vidSetPlaying(false);
+ try{it.el.currentTime=Math.min(Math.max(it.el.currentTime+frames/30,0),Math.max(0,(it.el.duration||0)-.01))}catch{} pulseClear()}
+$("vstepb").onclick=()=>vidStepBy(-1);$("vstepf").onclick=()=>vidStepBy(1);
+$("vrev").onclick=e=>{Vid.reverse=!Vid.reverse;e.currentTarget.classList.toggle("on",Vid.reverse);
+ if(Vid.reverse){vidSetPlaying(false);toast("Reverse playback — scrubbing backwards (loop wraps)")}else toast("Reverse off")};
+$("vnext").onclick=()=>goVid((Vid.i+1)%Math.max(1,Vid.items.length));
+$("vloop").onchange=e=>{Vid.loop=e.target.checked;Vid.items.forEach((_,i)=>vidApplyTransport(i))};
+$("vsteppy").onchange=e=>{Vid.steppy=e.target.checked;if(e.target.checked)toast("Steppy playback: video held at 8 fps quantised steps")};
+$("cutclear").onchange=e=>{Vid.cutOn=e.target.checked};Vid.cutOn=true;
+$("fv").onchange=e=>loadVideos(e.target.files);$("fvo").onchange=e=>loadVideos(e.target.files);
+$("vurlload").onclick=()=>{const u=$("vurl").value.trim();if(u)loadVideoURL(u)};
+$("vforget").onclick=()=>{Vid.items.forEach(it=>{try{it.el&&it.el.pause();it.el&&it.el.removeAttribute("src");it.el&&it.el.load()}catch{} if(it.tex)it.tex.dispose();if(it.url&&it.url.startsWith("blob:"))URL.revokeObjectURL(it.url)});
+ Vid.items=[];Vid.i=Vid.n=0;Vid.mode="hold";if(mediaKind==="video")mediaKind=Lib.items.length?"image":"demo";renderVidThumbs();$("vstat").textContent="No video loaded.";pulseClear()};
+/* per-frame video housekeeping: crossfade clock, reverse stepping, steppy
+   quantise, scene-cut signature, status line + scrub mirror */
+function vidStep(dt){
+ if(!Vid.items.length)return;
+ if(Vid.mode==="trans"){Vid.t+=dt;if(Vid.t>=Vid.trans){const old=Vid.i;Vid.i=Vid.n;Vid.mode="hold";Vid.t=0;Vid.n=Vid.items.length>1?(Vid.i+1)%Vid.items.length:Vid.i;
+  const oi=Vid.items[old];if(oi&&oi.el)oi.el.pause();markVidThumb();vidApplyTransport(Vid.i)}}
+ const it=Vid.items[Vid.i];if(!it||!it.el)return;const el=it.el;
+ if(Vid.reverse&&(Vid.playing||true)){ /* reverse runs even "paused" — toggling it off stops it */
+  Vid.revAcc+=dt;
+  if(Vid.revAcc>1/30){const stepDt=Vid.revAcc;Vid.revAcc=0;
+   if(el.duration){let nt=el.currentTime-stepDt*Vid.rate;
+    if(nt<0)nt=Vid.loop?el.duration+nt:0;
+    try{el.currentTime=nt}catch{}}}}
+ else if(Vid.steppy&&Vid.playing&&!el.paused&&el.duration){
+  const q=Math.floor(el.currentTime*8)/8;
+  if(Math.abs(el.currentTime-q)>.02){try{el.currentTime=q}catch{}}
+ }
+ /* scene-cut: compare 32x32 luminance signatures */
+ Vid.sigT+=dt;Vid.cutCool=Math.max(0,Vid.cutCool-dt);
+ if(Vid.cutOn&&Vid.sigT>.25&&Vid.cutCool<=0&&el.readyState>=2&&el.videoWidth){
+  Vid.sigT=0;
+  try{const c=document.createElement("canvas");c.width=c.height=16;const x=c.getContext("2d",{willReadFrequently:true});
+   x.drawImage(el,0,0,16,16);const d=x.getImageData(0,0,16,16).data;const sig=new Float32Array(256);
+   for(let i=0;i<256;i++)sig[i]=(.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2])/255;
+   if(Vid.sig){let diff=0;for(let i=0;i<256;i++)diff+=Math.abs(sig[i]-Vid.sig[i]);diff/=256;
+    if(diff>.30){pulseClear();Vid.cutCool=1.5;toast("Scene cut detected — trails cleared")}}
+   Vid.sig=sig;it.lum=sig.reduce((a,b)=>a+b,0)/256;
+  }catch{}
+ }
+ /* scrub mirror + status (throttled) */
+ Vid.statT+=dt;
+ if(Vid.statT>.25){Vid.statT=0;
+  if(!Vid.scrubbing&&el.duration&&vidScrubSetter)vidScrubSetter(Math.round(el.currentTime/el.duration*1000));
+  $("vstat").textContent=Vid.items.length?((Vid.i+1)+"/"+Vid.items.length+" · "+(it.name||"video")+" · "+vidFmt(el.currentTime)+" / "+vidFmt(el.duration)+(Vid.reverse?" · REV":"")+(Vid.steppy?" · 8fps":"")+(Vid.playing&&!Vid.reverse?" · ▶":" · ⏸")):"No video loaded.";
+ }
+}
+
+/* ================= Slideshow ================= */
+const S={i:0,n:0,mode:"hold",t:0,auto:true,shuffle:false,hold:6,trans:2.5,fit:0,rEvery:0,rT:0,time:0,mx:.5,my:.5,tx:.5,ty:.5};
+function pick(from){const L=Lib.items.length;if(L<2)return 0;if(S.shuffle){let k;do k=Math.random()*L|0;while(k===from);return k}return(from+1)%L}
+function go(k){const L=Lib.items.length;if(S.mode==="trans")S.i=S.n;
+ if(L<2||k===S.i){S.mode="hold";S.t=0;S.n=pick(S.i);return}S.n=k;S.mode="trans";S.t=0}
+const setAuto=v=>{S.auto=v;$("auto").classList.toggle("on",v)};
+$("next").onclick=()=>go(S.mode==="trans"?pick(S.n):pick(S.i));
+$("prev").onclick=()=>go((S.i-1+Lib.items.length)%Math.max(1,Lib.items.length));
+$("auto").onclick=()=>setAuto(!S.auto);
+$("shuf").onclick=e=>{S.shuffle=!S.shuffle;e.currentTarget.classList.toggle("on",S.shuffle);if(S.mode==="hold")S.n=pick(S.i)};
+slider($("ss"),"Hold (seconds)",1,30,.5,S.hold,v=>S.hold=v);
+slider($("ss"),"Transition (seconds)",.5,8,.1,S.trans,v=>S.trans=v);
+
+/* ================= Audio (mic / system-tab / file / loopback device / demo) ================= */
+const Snd={ctx:null,an:null,fd:null,td:null,on:false,src:null,stream:null,el:null,mode:"",bass:0,mid:0,high:0,rms:0,flux:0,avg:0,last:0,fluxAvg:0,
+ spec:new Float32Array(32),rawSpec:new Float32Array(32),prevSpec:new Float32Array(32),
+ tone:.5,centroid:.5,lowPulse:0,subPulse:0,midPulse:0,highPulse:0,fluxLow:0,fluxMid:0,fluxHigh:0,
+ flatness:.3,crest:.5,toneConf:0,rmsSlow:0,agcGain:1,highDev:0,
+ hatVal:0,hatStep:0,lastHat:0,highAvg:0,wavePhase:0,sub:0};
+let prevFd=new Float32Array(0);
+/* (BPM tracker + beat kicks removed by design: reactivity is purely spectral —
+   bands, flux envelope, tonality, centroid, hat sequencer. See RESEARCH-V2.md.) */
+function sndInit(){
+ if(Snd.ctx)return;
+ Snd.ctx=new (window.AudioContext||window.webkitAudioContext)({latencyHint:"interactive"});
+ Snd.an=Snd.ctx.createAnalyser(); Snd.an.fftSize=+$("fft").value;
+ Snd.an.smoothingTimeConstant=.62; /* lower than V4's .8: less visual lag, JS band smoothing still applied */
+ allocFd();
+}
+function allocFd(){Snd.fd=new Uint8Array(Snd.an.frequencyBinCount);Snd.td=new Uint8Array(Snd.an.fftSize);prevFd=new Float32Array(Snd.fd.length);}
+$("fft").onchange=e=>{if(Snd.an){Snd.an.fftSize=+e.target.value;allocFd();toast("FFT "+e.target.value+" — window ≈"+Math.round((+e.target.value)/Snd.ctx.sampleRate*1000)+" ms")}};
+const mark=m=>document.querySelectorAll("#au button[data-m],button[data-m]").forEach(b=>b.classList.toggle("on",b.dataset.m===m));
+/* buttons live in the Audio section (no #au id in V5 markup) — selector above covers both */
+function sndStop(){try{Snd.src&&Snd.src.disconnect()}catch{}
+ if(Snd.stream)Snd.stream.getTracks().forEach(t=>t.stop());
+ if(Snd.el){try{Snd.el.pause()}catch{}}
+ Snd.src=Snd.stream=Snd.el=null;Snd.on=false;Snd.mode="";mark("")}
+function sndUse(src,o,mode){sndInit();sndStop();Snd.src=src;Snd.stream=o.stream||null;Snd.el=o.el||null;
+ src.connect(Snd.an); if(o.monitor)Snd.an.connect(Snd.ctx.destination);
+ Snd.on=true;Snd.mode=mode;Snd.ctx.resume();mark(mode)}
+async function refreshDevices(){
+ try{const devs=await navigator.mediaDevices.enumerateDevices();
+  const sel=$("adev");const cur=sel.value;sel.innerHTML="";
+  const def=document.createElement("option");def.value="";def.textContent="Default input device";sel.append(def);
+  devs.filter(d=>d.kind==="audioinput").forEach((d,i)=>{const o=document.createElement("option");o.value=d.deviceId;
+   o.textContent=d.label||("Audio input "+(i+1));sel.append(o)});
+  sel.value=cur;
+ }catch{toast("Couldn't list audio devices (grant mic permission first for labels)")}}
+$("adevbtn").onclick=refreshDevices;
+$("mic").onclick=async()=>{
+ try{const dev=$("adev").value;
+  const cons={audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,...(dev?{deviceId:{exact:dev}}:{})}};
+  const s=await navigator.mediaDevices.getUserMedia(cons);
+  sndInit();sndUse(Snd.ctx.createMediaStreamSource(s),{stream:s},"mic");refreshDevices();
+ }catch{toast("Microphone unavailable/blocked — or pick a loopback device (VB-CABLE/BlackHole) above")}};
+$("sys").onclick=async()=>{
+ try{const s=await navigator.mediaDevices.getDisplayMedia({video:true,audio:true});
+  if(!s.getAudioTracks().length){s.getTracks().forEach(t=>t.stop());return toast('No audio shared. In Chrome/Edge pick a Tab and tick "Share audio" (whole-screen audio: Windows only).')}
+  sndInit();sndUse(Snd.ctx.createMediaStreamSource(s),{stream:s},"sys");
+ }catch{toast("System/tab audio cancelled or unsupported here (Firefox: no; macOS Safari: no) — use a loopback cable device + Microphone button")}};
+$("afile").onclick=()=>$("ai").click();
+$("ai").onchange=e=>{const f=e.target.files[0];if(!f)return;sndInit();
+ const el=document.createElement("audio");el.src=URL.createObjectURL(f);el.loop=true;el.play().catch(()=>toast("Press play: browser blocked autoplay"));
+ sndUse(Snd.ctx.createMediaElementSource(el),{el,monitor:true},"file")};
+$("ademo").onclick=()=>{sndStop();Snd.on=false;Snd.mode="demo";mark("demo");toast("Demo modulation: synthetic spectrum so it moves without audio permission")};
+$("aoff").onclick=()=>{sndStop();Snd.mode=""};
+slider($("as"),"Sensitivity (also in Look ▸ Audio)",0.2,3,.01,1,v=>{tgt.sens=cur.sens=v;setters.sens&&setters.sens(v)});
+const asym=(cur,tgt,atk,rel)=>cur+(tgt-cur)*(tgt>cur?atk:rel); /* asymmetric smoothing: snappy attack, musical release */
+/* per-band spectral flux from the 32 log bins: mean positive delta in [a,b), normalised */
+function bandFlux32(raw,prev,a,b){let sm=0;for(let i=a;i<b;i++){const d=raw[i]-prev[i];if(d>0)sm+=d}return Math.min(1.3,sm/Math.max(1,b-a)/.16)}
+{const c=$("agc");if(c){c.checked=agcOn;c.onchange=()=>{agcOn=c.checked;try{localStorage.setItem("aether5.agcOn",agcOn?"1":"0")}catch{};if(!agcOn)Snd.agcGain=1}}}
+function sndUpdate(dt,t){
+ const sens=cur.sens||1;
+ Snd.wavePhase+=dt*(1.5+Snd.bass*5+Snd.lowPulse*3); /* lows make the wave clock run faster */
+ if(Snd.mode==="demo"){
+  /* richer synthetic spectrum, then the SAME per-band feature derivation as real audio */
+  const demoW=120/60*Math.PI*2;
+  Snd.bass=Math.max(0,Math.sin(t*demoW*.5))*.9+.15;
+  Snd.mid=.4+.3*Math.sin(t*1.7);
+  Snd.high=Math.max(0,Math.sin(t*3.1))*.5;
+  const ph=(t*demoW/(Math.PI*2))%1; Snd.flux=ph<.12?1-ph/.12:0;
+  Snd.rms=.5;
+  const eighth=Math.floor(t*2), ph8=(t*2)%1;
+  Snd.hatStep=eighth; Snd.hatVal=ph8<.18?1-ph8/.18:Snd.hatVal*Math.exp(-dt*9);
+  Snd.lowPulse+=(Math.max(0,Math.sin(t*demoW*.5))-Snd.lowPulse)*(Snd.lowPulse<.5?.5:.2);
+  Snd.subPulse=Snd.lowPulse;
+  const peakF=300*Math.pow(6,.5+.5*Math.sin(t*.4));
+  const fifth=peakF*1.5;
+  Snd.toneConf=.75;
+  Snd.tone+=((Math.log2(peakF/200)/Math.log2(20))-Snd.tone)*.12;
+  Snd.centroid+=((Math.log(peakF/20)/Math.log(800))-.3-Snd.centroid)*.08;
+  Snd.flatness=.28+.3*(.5+.5*Math.sin(t*.7))*(0.4+Snd.hatVal); /* hat-heavy moments read as "noisy" */
+  Snd.crest=.6+.25*Math.sin(t*1.3);
+  for(let i=0;i<32;i++){
+   const bf=Math.pow(800,i/31);let v=0;
+   v+=Snd.bass*Math.exp(-Math.pow(Math.log2(bf/70),2)*1.2);
+   v+=(.55+.3*Math.sin(t*1.3))*Math.exp(-Math.pow(Math.log2(bf/peakF),2)*6);
+   v+=.3*Math.exp(-Math.pow(Math.log2(bf/fifth),2)*8)*(0.6+0.4*Math.sin(t*2.1)); /* fifth harmonic shimmer */
+   const spark=.5+.5*Math.sin(i*78.233);
+   v+=Snd.hatVal*spark*Math.exp(-Math.pow(Math.log2(bf/7000),2)*2);
+   Snd.rawSpec[i]=Math.min(1,v);
+   Snd.spec[i]=asym(Snd.spec[i],Snd.rawSpec[i],.5,.25);
+  }
+  const fa=cur.fluxAmt||1;
+  Snd.fluxLow=asym(Snd.fluxLow,Math.min(1.3,Snd.flux*1.2*fa),.5,.14);
+  Snd.fluxMid=asym(Snd.fluxMid,Math.min(1.3,(.35+.25*Math.sin(t*1.7))*fa),.4,.16);
+  Snd.fluxHigh=asym(Snd.fluxHigh,Math.min(1.3,Snd.hatVal*1.2*fa),.55,.16);
+  Snd.midPulse=asym(Snd.midPulse,Snd.mid,.45,.16);
+  Snd.highPulse=asym(Snd.highPulse,Math.max(Snd.high,Snd.hatVal*.9),.5,.18);
+  Snd.prevSpec.set(Snd.rawSpec);
+  for(let i=0;i<128;i++){const ph2=i/128*6.28318;const v=.5+.22*Math.sin(ph2*2-t*3)*Snd.bass+.13*Math.sin(ph2*7+t*5)*Snd.mid+.06*Math.sin(ph2*23-t*9)*Snd.high;const b=Math.round(Math.min(1,Math.max(0,v))*255);waveData[i*4]=waveData[i*4+1]=waveData[i*4+2]=b;waveData[i*4+3]=255}
+  pushWave();
+  pushSpectrum();
+ }else if(!Snd.on){
+  const d=Math.exp(-dt*4);Snd.bass*=d;Snd.mid*=d;Snd.high*=d;Snd.flux*=d;Snd.rms*=d;
+  Snd.lowPulse*=Math.exp(-dt*3);Snd.hatVal*=Math.exp(-dt*9);
+  Snd.subPulse*=Math.exp(-dt*3.2);Snd.midPulse*=Math.exp(-dt*4);Snd.highPulse*=Math.exp(-dt*5);
+  Snd.fluxLow*=d;Snd.fluxMid*=d;Snd.fluxHigh*=d;Snd.toneConf*=d;
+  for(let i=0;i<32;i++){Snd.spec[i]*=Math.exp(-dt*3);Snd.rawSpec[i]=0;Snd.prevSpec[i]=0}
+  for(let i=0;i<128;i++){const o=i*4;waveData[o]+=(128-waveData[o])*.2;waveData[o+1]=waveData[o];waveData[o+2]=waveData[o]}
+  pushWave();pushSpectrum();
+ }
+ else{
+  Snd.an.getByteFrequencyData(Snd.fd); Snd.an.getByteTimeDomainData(Snd.td);
+  let rs=0;for(let i=0;i<Snd.td.length;i++){const v=(Snd.td[i]-128)/128;rs+=v*v}
+  const rmsRaw=Math.sqrt(rs/Snd.td.length);
+  Snd.rms=rmsRaw*3;
+  const hz=Snd.ctx.sampleRate/2/Snd.fd.length;
+  const band=(a,b)=>{const i0=Math.max(1,a/hz|0),i1=Math.min(Snd.fd.length,Math.max(i0+1,b/hz|0));let sm=0;for(let i=i0;i<i1;i++)sm+=Snd.fd[i];return sm/(i1-i0)/255};
+  /* --- auto-level: slow RMS tracker compensates quiet/loud passages (bounded) --- */
+  Snd.rmsSlow+=(rmsRaw-Snd.rmsSlow)*.03;
+  if(agcOn){const tgtG=Math.min(2.8,Math.max(.55,.16/Math.max(Snd.rmsSlow,1e-4)));Snd.agcGain+=(tgtG-Snd.agcGain)*.03}
+  else Snd.agcGain=1;
+  const se=sens*Snd.agcGain;
+  /* --- 32 raw log bins first (unexpanded) so every feature reads the same spectrum --- */
+  for(let i=0;i<32;i++){
+   const f=20*Math.pow(800,i/31),ctr=f/hz,half=Math.max(1,ctr*.18);
+   const i0=Math.max(1,Math.floor(ctr-half)),i1=Math.min(Snd.fd.length-1,Math.ceil(ctr+half));
+   let sm=0;for(let k=i0;k<=i1;k++)sm+=Snd.fd[k];
+   Snd.rawSpec[i]=Math.min(1,sm/(i1-i0+1)/255);
+  }
+  const ex=v=>Math.min(1.35,Math.pow(Math.max(0,Math.min(1,v)),0.55)*1.35); /* expansion: quiet bands still hit hard */
+  /* --- core bands: fast attack, slower release (asymmetric, per band) --- */
+  Snd.bass=asym(Snd.bass,ex(band(20,250)*se),.5,.16);
+  Snd.mid=asym(Snd.mid,ex(band(250,2000)*se),.42,.18);
+  Snd.high=asym(Snd.high,ex(band(2000,12000)*se),.38,.2);
+  /* --- onset pulses per family: sub (pump), presence (petals), air (sparkle/glitch) --- */
+  Snd.subPulse=asym(Snd.subPulse,ex(band(20,120)*se*1.25),.6,.09); Snd.lowPulse=Snd.subPulse;
+  Snd.midPulse=asym(Snd.midPulse,ex(band(2000,6000)*se),.5,.13);
+  const airRaw=band(6000,16000);
+  Snd.highPulse=asym(Snd.highPulse,ex(airRaw*se*1.15),.55,.16);
+  /* --- per-band spectral flux (positive log-bin deltas) --- */
+  const fa=cur.fluxAmt||1;
+  Snd.fluxLow=asym(Snd.fluxLow,Math.min(1.3,bandFlux32(Snd.rawSpec,Snd.prevSpec,0,8)*fa*1.15),.55,.14);
+  Snd.fluxMid=asym(Snd.fluxMid,Math.min(1.3,bandFlux32(Snd.rawSpec,Snd.prevSpec,8,20)*fa*1.15),.5,.15);
+  Snd.fluxHigh=asym(Snd.fluxHigh,Math.min(1.3,bandFlux32(Snd.rawSpec,Snd.prevSpec,20,32)*fa*1.15),.55,.16);
+  Snd.prevSpec.set(Snd.rawSpec);
+  /* global flux kept for compat surfaces (HUD, post brightness) */
+  let fluxHz=0;
+  {let fs=0,fn=0;for(let i=2;i<Snd.fd.length;i++){const dd=Snd.fd[i]-prevFd[i];if(dd>0)fs+=dd;fn++}
+   fluxHz=prevFd.length?Math.min(1,fs/Math.max(1,fn)/38):0;prevFd.set(Snd.fd);}
+  Snd.flux=asym(Snd.flux,Math.min(1.3,(fluxHz*1.1+Snd.fluxLow+Snd.fluxMid+Snd.fluxHigh)/4*2.2*fa),.55,.13);
+  /* --- smoothed 32-bin spectrum -> shader texture (fast attack, quicker release than before) --- */
+  for(let i=0;i<32;i++)Snd.spec[i]=asym(Snd.spec[i],Math.min(1,Snd.rawSpec[i]*se),.5,.22);
+  for(let i=0;i<128;i++){const v=Snd.td[(i*Snd.td.length/128)|0];waveData[i*4]=waveData[i*4+1]=waveData[i*4+2]=v;waveData[i*4+3]=255}
+  pushWave();pushSpectrum();
+  /* --- tonality with confidence: crest = peak/avg in 200Hz-4kHz; hue only follows confident peaks --- */
+  let pkI=-1,pkV=0,sum=0;
+  const m0=Math.max(1,200/hz|0),m1=Math.min(Snd.fd.length-1,4000/hz|0);
+  for(let i=m0;i<=m1;i++){const v=Snd.fd[i];if(v>pkV){pkV=v;pkI=i}sum+=v}
+  const avgM=sum/Math.max(1,m1-m0+1);
+  const crestRaw=Math.min(1,Math.max(0,((pkV/Math.max(avgM,1))-1)/2.5));
+  Snd.crest=asym(Snd.crest,crestRaw,.12,.12); Snd.toneConf=Snd.crest;
+  if(pkI>0&&band(250,2000)>.05){
+   const tt=Math.min(1,Math.max(0,Math.log2(pkI*hz/200)/Math.log2(20)));
+   Snd.tone+=(tt-Snd.tone)*(.03+.14*Snd.toneConf); /* confident peaks steer hue fast; washes barely move it */
+  }
+  const c0=Math.max(1,20/hz|0),c1=Math.min(Snd.fd.length-1,12000/hz|0);
+  let cs=0,cw=0;for(let i=c0;i<=c1;i++){cs+=Snd.fd[i];cw+=Snd.fd[i]*Math.log(i*hz/20)}
+  if(cs>0){const ct=Math.min(1,Math.max(0,(cw/cs)/Math.log(800)));Snd.centroid+=(ct-Snd.centroid)*.08}
+  /* spectral flatness: geometric/arithmetic mean of the log spectrum (noisy hats ~1, tonal ~0) */
+  {let am=0,gm=0;for(let i=0;i<32;i++){am+=Snd.rawSpec[i];gm+=Math.log(Snd.rawSpec[i]+.01)}am/=32;gm=Math.exp(gm/32)-.01;
+   const flat=am>.01?Math.min(1,Math.max(0,gm/am)):0;
+   Snd.flatness=asym(Snd.flatness,flat,.1,.1);}
+  /* hats: adaptive threshold from rolling mean AND deviation (variance-aware), 75ms refractory */
+  const hiRaw=airRaw;
+  Snd.highAvg+=(hiRaw-Snd.highAvg)*.015;
+  Snd.highDev=asym(Snd.highDev,Math.abs(hiRaw-Snd.highAvg),.03,.03);
+  const now=performance.now();
+  const thr=Math.max(.09,2.4*Snd.highDev);
+  if(hiRaw-Snd.highAvg>thr&&hiRaw>.10&&now-Snd.lastHat>75){Snd.hatVal=1;Snd.hatStep++;Snd.lastHat=now}
+  else Snd.hatVal*=Math.exp(-dt*9);
+  if(Snd.highPulse>1.05)Snd.hatVal=Math.max(Snd.hatVal,.65); /* air-band punch also flashes the sequencer lamps */
+ }
+ $("mSub").style.width=Math.round(Math.min(1,Snd.subPulse)*100)+"%";
+ $("mB").style.width=Math.round(Math.min(1,Snd.bass)*100)+"%";$("mM").style.width=Math.round(Math.min(1,Snd.mid)*100)+"%";
+ $("mH").style.width=Math.round(Math.min(1,Snd.high)*100)+"%";$("mBeat").style.width=Math.round(Math.min(1,Snd.flux)*100)+"%";
+ $("mSpark").style.width=Math.round(Math.min(1,Snd.highPulse)*100)+"%";
+}
+
+/* ================= Frame loop ================= */
+let last=0,avgFps=60,fpsT=0,fpsFrames=0,acc=0,fastOk=0;
+addEventListener("pointermove",e=>{S.tx=e.clientX/innerWidth;S.ty=e.clientY/innerHeight});
+function mapU(uniforms,srcKeys,prefix){
+ for(const k of srcKeys){const u=uniforms[prefix+k];if(u)u.value=cur[k];}
+}
+function step(dt){
+ S.time+=dt*cur.speed*(1+Snd.bass*cur.react*.12);
+ smoothUpdate(dt); /* drift targets first (unlocked params only), then ease cur toward tgt */
+ for(const k in cur)if(k!=="faces")cur[k]+=(tgt[k]-cur[k])*Math.min(1,dt*5);
+ cur.faces=tgt.faces;
+ if(S.rEvery>0&&(S.rT+=dt)>=S.rEvery){S.rT=0;randomize()}
+ S.mx+=(S.tx-S.mx)*.05;S.my+=(S.ty-S.my)*.05;
+ sndUpdate(dt,S.time);
+ vidStep(dt); /* video transport / reverse / steppy / scene-cuts run on the same clock */
+ fbClear*=Math.exp(-dt*3.2); if(fbClear<.002)fbClear=0;
+ if(S.mode==="trans"){S.t+=dt;if(S.t>=S.trans){S.i=S.n;S.mode="hold";S.t=0;S.n=pick(S.i)}}
+ else if(S.auto&&Lib.items.length>1){S.t+=dt;if(S.t>=S.hold)go(S.n)}
+ if(S.i!==shown){shown=S.i;markThumb()}
+ /* fps meter */
+ avgFps+=(1/Math.max(dt,.001)-avgFps)*.04; fpsT+=dt;fpsFrames++;
+ if(fpsT>.5){$("fps").textContent=Math.round(avgFps)+" fps · "+(qMode==="auto"?"Auto "+Math.round(effScale*100)+"%":qMode)+(Snd.mode?" · "+Snd.mode:"");fpsT=0;fpsFrames=0;}
+}
+const SRCKEYS=["faces","rot","spin","bend","swirl","spiral","tiles","polar","zoom","shear","drift","tunnel","breathe","morph","ripple","turb","lens","shake","glitch","flow","ghost","genMix","rainbow","neon","feedback","fbZoom","fbSpin","fbHue","fbDecay","mosh"];
+const POSTKEYS={hue:"uHue",hueSpeed:"uHueSpeed",sat:"uSat",contrast:"uContrast",gradMap:"uGradMap",posterize:"uPosterize",invert:"uInvert",solarize:"uSolarize",glow:"uGlow",chroma:"uChroma",postNeon:"uPostNeon",smear:"uSmear",sortAmt:"uSort",zoomblur:"uZoomBlur",mosaic:"uMosaic",scan:"uScan",grain:"uGrain",vignette:"uVignette"};
+function draw(){
+ const SU=srcMat.uniforms,PU=postMat.uniforms,R=Math.pow(Math.max(cur.react,0),1.35)*1.6; /* stronger curve: default 1.0 already hits hard */
+ /* per-band React weights: sub / mid / high families scale independently */
+ const Rsub=R*(cur.reactSub||1),Rmid=R*(cur.reactMid||1),Rhigh=R*(cur.reactHigh||1);
+ /* strobo: quantise the shader clock (procedural motion freezes in gated steps; video has its own 8fps steppy mode) */
+ const strobeT=cur.strobo>0.001?(()=>{const q=1/Math.max(2,Math.round(48-cur.strobo*42));return S.time+(Math.floor(S.time/q)*q-S.time)*cur.strobo})():S.time;
+ /* --- source textures: most recently loaded media wins (mediaKind) --- */
+ let texA=demoTex,texB=demoTex,szA=[512,512],szB=[512,512],lum=demoLum;
+ let blendNow=S.mode==="trans"?Math.min(1,S.t/S.trans):0;
+ if(mediaKind==="cam"&&camTex){texA=camTex;texB=camTex;szA=[camTex.image.videoWidth||1280,camTex.image.videoHeight||720];szB=szA;
+   if((++camFrame)%45===1)camLum=meanLum(camTex.image); lum=camLum;}
+ else if(mediaKind==="video"&&Vid.items.length){
+   blendNow=Vid.mode==="trans"?Math.min(1,Vid.t/Vid.trans):0;
+   const ia=Vid.items[Vid.i],ib=Vid.items[Vid.n];
+   vidEl(Vid.i);if(Vid.mode==="trans")vidEl(Vid.n);
+   if(ia&&ia.tex){texA=ia.tex;szA=[ia.w||ia.el.videoWidth||1280,ia.h||ia.el.videoHeight||720];lum=ia.lum}
+   if(ib&&ib.tex&&blendNow>0){texB=ib.tex;szB=[ib.w||ib.el.videoWidth||1280,ib.h||ib.el.videoHeight||720];
+    lum=(ia?ia.lum:lum)+(ib.lum-(ia?ia.lum:lum))*blendNow}
+   else texB=texA;
+ }
+ else if(Lib.items.length){
+   const a=Lib.texCache.get(S.i),b=Lib.texCache.get(S.n);
+   if(a){texA=a;szA=[Lib.items[S.i].w||a.image.width,Lib.items[S.i].h||a.image.height];}
+   if(b){texB=b;szB=[Lib.items[S.n].w||b.image.width,Lib.items[S.n].h||b.image.height];}
+   else texB=texA;
+   const la=Lib.items[S.i].lum,lb=Lib.items[S.n].lum;
+   lum=la==null?demoLum:(lb==null||blendNow<=0?la:la+(lb-la)*blendNow);
+   texFor(S.i); texFor(S.n);
+   if(Lib.items.length>2)texFor((S.n+1)%Lib.items.length);
+ }
+ SU.uTex.value=texA;SU.uTexB.value=texB;
+ SU.uSzA.value.set(szA[0],szA[1]);SU.uSzB.value.set(szB[0],szB[1]);
+ SU.uPrev.value=rtRead.texture;
+ SU.uTime.value=strobeT; SU.uMode.value=curMode; SU.uPalette.value=curPalette;
+ SU.uBlend.value=blendNow; SU.uImgLum.value=lum;
+ SU.uLowPulse.value=Snd.subPulse*Rsub; SU.uWavePhase.value=Snd.wavePhase; SU.uTone.value=Snd.tone;
+ SU.uFit.value=S.fit;
+ SU.uMouse.value.set(S.mx,S.my);
+ SU.uBass.value=Snd.bass*Rsub;SU.uMid.value=Snd.mid*Rmid;SU.uHigh.value=Snd.high*Rhigh;SU.uFlux.value=Snd.flux*R;SU.uReact.value=cur.react;
+ SU.uFluxLow.value=Snd.fluxLow*Rsub;SU.uFluxMid.value=Snd.fluxMid*Rmid;SU.uFluxHigh.value=Snd.fluxHigh*Rhigh;
+ SU.uMidPulse.value=Snd.midPulse*Rmid;SU.uHighPulse.value=Snd.highPulse*Rhigh;
+ SU.uFlat.value=Snd.flatness;SU.uCrest.value=Snd.crest;SU.uFbClear.value=fbClear;
+ for(const k of SRCKEYS)SU["u"+k[0].toUpperCase()+k.slice(1)].value=cur[k];
+ SU.uShake.value=shakeOn?cur.shake:0; /* master kill-switch beats the slider & presets */
+ SU.uFluxKick.value=Math.min(1.6,Snd.flux*Math.min(R,2.5)); /* spectral flux punch (no beat/BPM) */
+ /* hat sequencer: each detected hat steps to the next kick in the pattern */
+ const hk=Snd.hatVal*Rhigh, hst=((Snd.hatStep%8)+8)%8;
+ let hatChroma=0,hatGlitch=0,hatPulse=0,hatGrain=0;
+ if(hst===0||hst===3||hst===7)hatChroma=1;
+ else if(hst===1)hatGlitch=1;
+ else if(hst===2)hatPulse=1;
+ else if(hst===4){hatPulse=.6;hatChroma=.5}
+ else if(hst===5)hatGrain=1;
+ else{hatGlitch=.6;hatPulse=.6}
+ SU.uHatGlitch.value=hk*hatGlitch;
+ PU.uHatChroma.value=hk*hatChroma;PU.uHatPulse.value=hk*hatPulse;PU.uHatGrain.value=hk*hatGrain;
+ PU.uTone.value=Snd.tone;PU.uCentroid.value=Snd.centroid;PU.uLowPulse.value=Snd.subPulse*Rsub;
+ PU.uHighPulse.value=Snd.highPulse*Rhigh;PU.uFlat.value=Snd.flatness;
+ /* --- pass 1: source (+feedback) → rtWrite --- */
+ renderer.setRenderTarget(rtWrite); renderer.render(srcScene,camera);
+ /* --- pass 2: post → screen --- */
+ PU.uTex.value=rtWrite.texture; PU.uTime.value=strobeT;
+ PU.uBass.value=Snd.bass*Rsub;PU.uHigh.value=Snd.high*Rhigh;PU.uFlux.value=Snd.flux*R;PU.uReact.value=cur.react;
+ for(const k in POSTKEYS)PU[POSTKEYS[k]].value=cur[k];
+
+ renderer.setRenderTarget(null); renderer.render(postScene,camera);
+ const tmp=rtRead;rtRead=rtWrite;rtWrite=tmp;
+}
+function frame(now){
+ requestAnimationFrame(frame);
+ const dtRaw=Math.min(Math.max((now-last)/1000,0),.1); last=now;
+ acc+=dtRaw;
+ const interval=1/Math.max(fpsCap,1);
+ if(acc<interval)return;            /* Eco 30 / cap enforcement without extra timers */
+ const dt=acc; acc=0;
+ try{step(dt);draw();}catch(e){fail(e.stack||e.message)}
+}
+/* adaptive resolution (Auto mode): every second, nudge scale */
+setInterval(()=>{
+ if(qMode!=="auto")return;
+ if(avgFps<46&&autoScale>.45){autoScale=Math.max(.45,autoScale-.12);fastOk=0;autoOct=autoScale<.7?3:4;autoSteps=autoScale<.7?28:40;applyQuality();}
+ else if(avgFps>57){if(++fastOk>=4){autoScale=Math.min(QMODES.balanced.scale,autoScale+.06);fastOk=0;applyQuality();}}
+ else fastOk=0;
+},1000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){last=performance.now();acc=0}});
+
+/* ================= Screenshot / record ================= */
+$("shot").onclick=()=>{draw();const url=$("gl").toDataURL("image/png"); /* synchronous: works without preserveDrawingBuffer */
+ const a=document.createElement("a");a.href=url;a.download="aether-"+Date.now()+".png";a.click();toast("Saved PNG")};
+let recorder=null,recChunks=[];
+$("rec").onclick=()=>{
+ if(recorder&&recorder.state==="recording"){recorder.stop();return;}
+ if(qMode==="eco")return toast("Recording in Eco will be choppy — switch to Balanced/Big first");
+ try{const stream=$("gl").captureStream(30);
+  recorder=new MediaRecorder(stream,{mimeType:MediaRecorder.isTypeSupported("video/webm;codecs=vp9")?"video/webm;codecs=vp9":"video/webm"});
+  recChunks=[];recorder.ondataavailable=e=>e.data.size&&recChunks.push(e.data);
+  recorder.onstop=()=>{const b=new Blob(recChunks,{type:"video/webm"});const a=document.createElement("a");
+   a.href=URL.createObjectURL(b);a.download="aether-"+Date.now()+".webm";a.click();$("rec").classList.remove("on");$("rec").textContent="● Record";toast("Saved WebM")};
+  recorder.start(1000);$("rec").classList.add("on");$("rec").textContent="■ Stop";
+ }catch(e){toast("Recording unsupported in this browser")}};
+canvasFix();
+function canvasFix(){/* renderer created below accesses #gl via THREE; nothing to patch */}
+
+/* ================= Keys ================= */
+const fs=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.();
+/* H: clean view — body.chrome-off hides panel, HUD, hint, toast AND the error box (see CSS). */
+let chromeOff=false;
+function setChrome(off){chromeOff=off;document.body.classList.toggle("chrome-off",off);$("ui").classList.toggle("off",off)}
+addEventListener("keydown",e=>{if(e.target.tagName==="INPUT"&&e.target.type==="text"||e.ctrlKey||e.metaKey||e.altKey)return;
+ const k=e.key;
+ if(k==="ArrowRight"){if(mediaKind==="video"&&Vid.items.length)goVid((Vid.i+1)%Vid.items.length);else $("next").click()}
+ else if(k==="ArrowLeft"){if(mediaKind==="video"&&Vid.items.length)goVid((Vid.i-1+Vid.items.length)%Vid.items.length);else $("prev").click()}
+ else if(k===" "){e.preventDefault();setAuto(!S.auto)}
+ else if(k==="f"||k==="F")fs();
+ else if(k==="r"||k==="R")randomize();
+ else if(k==="s"||k==="S")toggleSmooth();
+ else if(k==="n"||k==="N")nudge();
+ else if(k==="v"||k==="V")vidSetPlaying(!Vid.playing);
+ else if(k==="h"||k==="H")setChrome(!chromeOff);
+ else if(/^[1-9]$/.test(k)){const n=Object.keys(allPresets())[+k-1];if(n)apply(n)}});
+addEventListener("pointermove",e=>{S.tx=e.clientX/innerWidth;S.ty=e.clientY/innerHeight});
+
+/* ================= Start ================= */
+try{
+ const qp=new URLSearchParams(location.search);
+ if(qp.get("quality")&&$("quality").querySelector('option[value="'+qp.get("quality")+'"]'))$("quality").value=qp.get("quality");
+ if(qp.get("ui")==="0")setChrome(true); /* clean view: all text hidden, same as pressing H */
+ initThree(); applyQuality(); resize(); chips(); apply("Plasma");
+ if(qp.get("preset")&&allPresets()[qp.get("preset")])apply(qp.get("preset"));
+ if(qp.get("mode")!==null&&$("mode").querySelector('option[value="'+qp.get("mode")+'"]')){curMode=+qp.get("mode");$("mode").value=qp.get("mode");updateHint();}
+ if(qp.get("audio")==="demo")$("ademo").click();
+ if(qp.get("img")){(async()=>{try{
+   const r=await fetch(qp.get("img")); if(!r.ok)throw new Error("http "+r.status);
+   const blob=await r.blob(); const bm=await createImageBitmap(blob);
+   const t=document.createElement("canvas");t.width=t.height=72;const m=Math.min(bm.width,bm.height);
+   t.getContext("2d").drawImage(bm,(bm.width-m)/2,(bm.height-m)/2,m,m,0,0,72,72);bm.close();
+   setItems([{name:"remote image",blob,thumb:t.toDataURL("image/jpeg",.7),url:URL.createObjectURL(blob)}]);
+   setTarget({mode:0}); toast("Loaded image from URL");
+  }catch(e){toast("Couldn't load ?img= URL (network/CORS): "+e.message)}})();}
+ if(qp.get("smooth")==="1"){const sp=parseFloat(qp.get("smoothSpeed"));if(sp>0){Smooth.speed=Math.min(4,sp);smoothSpeedSetter(Smooth.speed)}toggleSmooth(true);}
+ {const t0=parseFloat(qp.get("t"));if(isFinite(t0)&&t0>=0)S.time=t0;} /* deep-link start time */ if(qp.get("vid"))loadVideoURL(qp.get("vid")); /* ?vid=<url> (CORS permitting) */
+ if(matchMedia("(prefers-reduced-motion: reduce)").matches){tgt.shake=0;tgt.glitch=0;cur.shake=0;cur.glitch=0;}
+ refreshDevices();
+ requestAnimationFrame(t=>{last=t;frame(t)});
+ idb("get").then(async v=>{if(v&&v.length){v.forEach(it=>it.url=URL.createObjectURL(it.blob));setItems(v);}}).catch(()=>{});
+ console.log("Aether V6 ready — Three.js",THREE.REVISION);
+}catch(e){fail(e.stack||e.message)}
+</script>
+</body>
+</html>

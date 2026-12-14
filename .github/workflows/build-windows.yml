@@ -1,0 +1,60 @@
+# Windows build + installer, on every push / manually.
+# Produces the Inno Setup installer as a workflow artifact (download it
+# from the run page). AAX is NOT built here: the Avid AAX SDK requires a
+# manual developer-portal download — build that locally with
+# -DAETHER_ENABLE_AAX=ON (see PLUGIN-ABLETON-LIVE-12.md).
+name: Build Windows installer
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "plugin-juce/**"
+      - ".github/workflows/build-windows.yml"
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure (CMake, VS2022 x64, Release)
+        run: >
+          cmake -S plugin-juce -B build
+          -G "Visual Studio 17 2022" -A x64
+          -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build VST3 + Standalone
+        run: cmake --build build --config Release --parallel
+
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+
+      - name: Build installer
+        run: >
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          "/DBuildDir=$PWD\build"
+          "plugin-juce\packaging\AetherPsyche.iss"
+
+      - name: SHA256 checksums
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem plugin-juce/packaging/Output/*.exe | Select-Object -First 1
+          $hash = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLower()
+          "$hash  $($exe.Name)" | Set-Content plugin-juce/packaging/Output/SHA256SUMS.txt -Encoding ascii
+          Get-Content plugin-juce/packaging/Output/SHA256SUMS.txt
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AetherPsyche-Windows-Setup
+          path: |
+            plugin-juce/packaging/Output/*.exe
+            plugin-juce/packaging/Output/SHA256SUMS.txt
+          if-no-files-found: error
+
+      - name: Upload raw plugin binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: AetherPsyche-binaries
+          path: build/AetherPsyche_artefacts/Release
