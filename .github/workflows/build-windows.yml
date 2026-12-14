@@ -18,10 +18,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Configure (CMake, VS2022 x64, Release)
+      - name: Configure (CMake, detected VS x64, Release)
+        # No pinned -G generator: windows-latest runners rotate VS versions
+        # (2022 may be absent), so let CMake pick the installed VS itself.
         run: >
           cmake -S plugin-juce -B build
-          -G "Visual Studio 17 2022" -A x64
+          -A x64
           -DCMAKE_BUILD_TYPE=Release
 
       - name: Build VST3 + Standalone
