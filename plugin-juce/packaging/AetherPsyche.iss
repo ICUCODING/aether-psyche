@@ -51,7 +51,7 @@ Name: "aax"; Description: "AAX plugin — Pro Tools (only installed if built; re
 Name: "shortcuts"; Description: "Desktop shortcut for the standalone app"; Types: full
 
 [Files]
-Source: "{#Artefacts}\VST3\Aether Psychedelic Visualiser.vst3"; DestDir: "{commonpf}\VST3"; Components: vst3; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#Artefacts}\VST3\Aether Psychedelic Visualiser.vst3"; DestDir: "{code:GetVSTDir}"; Components: vst3; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#Artefacts}\Standalone\Aether Psychedelic Visualiser.exe"; DestDir: "{app}"; Components: standalone; Flags: ignoreversion
 #ifdef AAXAvailable
 Source: "{#Artefacts}\AAX\Aether Psychedelic Visualiser.aaxplugin"; DestDir: "{commonpf}\Avid\Audio\Plug-Ins"; Components: aax; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -63,3 +63,33 @@ Name: "{autodesktop}\Aether Psychedelic Visualiser"; Filename: "{app}\Aether Psy
 
 [UninstallDelete]
 ; Plugin folders are removed by the normal uninstall file list.
+
+[Code]
+var
+  VSTDirPage: TInputDirWizardPage;
+
+procedure InitializeWizard;
+begin
+  { Folder picker for the VST3 plugin, shown after the component choices.
+    Default is the standard system VST3 folder every DAW scans; users whose
+    DAW uses a custom plugin folder (e.g. Ableton: Preferences > Plug-Ins >
+    "Use VST3 Plugin Custom Folder") can point the installer straight at it. }
+  VSTDirPage := CreateInputDirPage(wpSelectComponents,
+    'VST3 plugin folder',
+    'Where should the VST3 plugin be installed?',
+    'Most DAWs automatically scan C:\Program Files\Common Files\VST3. ' +
+    'If your DAW uses a custom VST3 folder, choose that folder instead.',
+    False, '');
+  VSTDirPage.Add(ExpandConstant('{commonpf}\VST3'));
+end;
+
+function GetVSTDir(Param: String): String;
+begin
+  Result := VSTDirPage.Values[0];
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  { Only ask when the VST3 component is actually being installed. }
+  Result := (PageID = VSTDirPage.ID) and not WizardIsComponentSelected('vst3');
+end;

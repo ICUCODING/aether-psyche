@@ -15,7 +15,8 @@
 // fullscreen psychedelic triangle. (A GL-attached child canvas floats its
 // native window over siblings and hides the UI — tried and reverted.)
 class AetherAudioProcessorEditor final : public juce::AudioProcessorEditor,
-                                         private juce::OpenGLRenderer
+                                         private juce::OpenGLRenderer,
+                                         private juce::Timer
 {
 public:
     explicit AetherAudioProcessorEditor (AetherAudioProcessor&);
@@ -26,6 +27,7 @@ public:
     void openGLContextClosing() override;
     void parentHierarchyChanged() override;
     void visibilityChanged() override;
+    void timerCallback() override; // retries disableDirect2D() until the peer reports engine 0
     void disableDirect2D()
     {
         // Windows: Direct2D peer presentation paints black over GL content.

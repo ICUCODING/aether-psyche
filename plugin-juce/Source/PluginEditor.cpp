@@ -76,6 +76,7 @@ AetherAudioProcessorEditor::AetherAudioProcessorEditor (AetherAudioProcessor& p)
 
     if (auto* peer = getPeer())
         peer->setCurrentRenderingEngine (0); // disable Direct2D if a peer already exists
+    startTimerHz (4); // ...and keep retrying from the timer until it sticks
 
     setOpaque (true);
     setSize (980, 640);
@@ -257,6 +258,14 @@ void AetherAudioProcessorEditor::visibilityChanged()
 {
     juce::AudioProcessorEditor::visibilityChanged();
     disableDirect2D();
+}
+
+void AetherAudioProcessorEditor::timerCallback()
+{
+    disableDirect2D();
+    if (auto* peer = getPeer())
+        if (peer->getCurrentRenderingEngine() == 0)
+            stopTimer();
 }
 
 void AetherAudioProcessorEditor::newOpenGLContextCreated()
