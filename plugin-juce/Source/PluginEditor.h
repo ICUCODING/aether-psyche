@@ -10,9 +10,10 @@
 // and dims its controls. The shader is fed *effective* values:
 // base (automated) -> category bypass -> Mod A/B audio modulation ->
 // LFO A/B modulation (free or tempo-synced), clamped to range.
-// NB: AudioProcessorEditor + own OpenGLContext (the JUCE 8 plugin-editor
-// pattern) — OpenGLAppComponent can't be used here because an editor must
-// derive from AudioProcessorEditor (both would be Component bases).
+// NB: GL context attached to the editor itself (JUCE 8 pattern): JUCE paints
+// the component hierarchy AFTER renderOpenGL(), so controls sit above the
+// fullscreen psychedelic triangle. (A GL-attached child canvas floats its
+// native window over siblings and hides the UI — tried and reverted.)
 class AetherAudioProcessorEditor final : public juce::AudioProcessorEditor,
                                          private juce::OpenGLRenderer
 {
@@ -23,6 +24,16 @@ public:
     void newOpenGLContextCreated() override;
     void renderOpenGL() override;
     void openGLContextClosing() override;
+    void parentHierarchyChanged() override;
+    void visibilityChanged() override;
+    void disableDirect2D()
+    {
+        // Windows: Direct2D peer presentation paints black over GL content.
+        // (The peer usually doesn't exist in the constructor, hence the
+        // hierarchy/visibility hooks above as well as the ctor attempt.)
+        if (auto* peer = getPeer())
+            peer->setCurrentRenderingEngine (0);
+    }
     void resized() override;
 
     void mouseDown (const juce::MouseEvent& e) override;
@@ -46,6 +57,7 @@ private:
             g.fillRect (b);
             g.setColour (juce::Colours::black.withAlpha (0.18f));
             g.drawRect (b, 1);
+
         }
     };
 

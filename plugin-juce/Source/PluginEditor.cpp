@@ -70,8 +70,12 @@ float AetherAudioProcessorEditor::neutralFor (const juce::String& id) const
 AetherAudioProcessorEditor::AetherAudioProcessorEditor (AetherAudioProcessor& p)
     : juce::AudioProcessorEditor (p), audioProcessor (p)
 {
-    openGLContext.setRenderer (this);   // must be before attachTo()
+    openGLContext.setRenderer (this); // must be before attachTo()
+    openGLContext.setContinuousRepainting (true); // JUCE 8: off by default — without it nothing swaps to screen after frame 1
     openGLContext.attachTo (*this);
+
+    if (auto* peer = getPeer())
+        peer->setCurrentRenderingEngine (0); // disable Direct2D if a peer already exists
 
     setOpaque (true);
     setSize (980, 640);
@@ -232,11 +236,27 @@ AetherAudioProcessorEditor::AetherAudioProcessorEditor (AetherAudioProcessor& p)
         paramPanel.addAndMakeVisible (ct->button);
         catToggles.push_back (std::move (ct));
     }
+
+    // The first resized() ran from setSize() above, before any controls
+    // existed; the host may never re-set this exact size, so lay out now.
+    resized();
 }
 
 AetherAudioProcessorEditor::~AetherAudioProcessorEditor()
 {
-    openGLContext.detach(); // stops the GL thread calling renderOpenGL() after destruction begins
+    openGLContext.detach(); // stop the GL thread before members are destroyed
+}
+
+void AetherAudioProcessorEditor::parentHierarchyChanged()
+{
+    juce::AudioProcessorEditor::parentHierarchyChanged();
+    disableDirect2D();
+}
+
+void AetherAudioProcessorEditor::visibilityChanged()
+{
+    juce::AudioProcessorEditor::visibilityChanged();
+    disableDirect2D();
 }
 
 void AetherAudioProcessorEditor::newOpenGLContextCreated()
